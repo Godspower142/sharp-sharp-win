@@ -1,3 +1,4 @@
+Read docs/Agent.md first. If anything here conflicts with docs/Agent.md, docs/Agent.md wins. Wallet and Pass are PARKED.
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

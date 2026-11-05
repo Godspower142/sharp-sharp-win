@@ -1,0 +1,8 @@
+# Protected payment paths owned by Gp only
+src/server/payments/ @Gp
+src/app/api/payments/ @Gp
+src/app/api/webhooks/ @Gp
+src/app/api/pass/ @Gp
+src/contracts/payments.ts @Gp
+supabase/migrations/*payments* @Gp
+
