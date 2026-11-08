@@ -1,6 +1,19 @@
 # BUILD_PLAN.md
 
-> **Current track: UI first, one step at a time. M10 (Pass UI) is PARKED. Skip it. Do not build or modify anything Wallet/Pass related until Gp unlocks it.**
+## Current track: build all remaining games (demo mode, no login yet)
+The first 5 games (G1 Card Flip, G2 Quick Quiz, G3 Gem Match, G4 Target Hit, G5 Space Run) are built.
+Demo tools stay visible (keep the "Reset Demo Free Plays" link and "Demo build" tag).
+Build ONE game per session following the Card Flip pattern (pure engine in `packages/engines`, tests with golden replay, separate UI, demo adapter in `src/lib/api`, playable at `/games/<id>`), in this exact order:
+1. **G6 Sweet Match** (match-3, renamed from Candy Boom)
+2. **G7 Fruit Smash**
+3. **G8 Bubble Shooter**
+4. **G9 Puzzle Fit**
+5. **G10 Word Hunt**
+6. **G11 Spin & Win** (flagged off behind `NEXT_PUBLIC_ENABLE_CHANCE_GAMES`, default false)
+7. **G12 Lucky Dice** (flagged off behind `NEXT_PUBLIC_ENABLE_CHANCE_GAMES`, default false)
+
+After each game: typecheck, lint, test, build, update PROGRESS.md, STOP. Only after all 12 games exist do we do M3 (login) and M4 (real sessions and score checking).
+M10 (Pass UI) is PARKED. Skip it. Do not build or modify anything Wallet/Pass related until Gp unlocks it.
 
 One milestone at a time. After each, stop for Gp's review. Always start a session with:
 > "Read Agent.md, PAYMENTS_BOUNDARY.md, ARCHITECTURE.md, Design.md, GAMES.md. Then do Milestone N from BUILD_PLAN.md. Do not touch protected payment paths."

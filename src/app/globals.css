@@ -1,5 +1,4 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@600;700&display=swap');
 @import "../styles/tokens.css";
 
 @theme {
@@ -14,7 +13,7 @@
   --color-success: #16A34A;
   --color-danger: #DC2626;
 
-  --font-heading: 'Poppins', system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-poppins), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
   --radius-card: 16px;
@@ -42,4 +41,566 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-heading);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+.animate-shake {
+  animation: shake 0.4s ease-in-out;
+}
+
+/* 3D Dice CSS animations and authentic cube styling */
+.dice-scene {
+  width: 64px;
+  height: 64px;
+  perspective: 550px;
+  perspective-origin: 50% 50%;
+  margin: 0 auto;
+}
+
+.dice-cube {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  transform-style: preserve-3d;
+  transition: transform 1.15s cubic-bezier(0.18, 0.88, 0.32, 1.12);
+}
+
+.dice-face {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(148, 163, 184, 0.75);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.08), inset 2px 2px 3px rgba(255, 255, 255, 0.95), 0 3px 6px rgba(0, 0, 0, 0.16);
+  backface-visibility: hidden;
+}
+
+/* Distinct Directional Shading per Face for True 3D Depth */
+.dice-face-1 {
+  background: linear-gradient(145deg, #FFFFFF 0%, #F8FAFC 55%, #E2E8F0 100%);
+  transform: rotateY(0deg) translateZ(32px);
+}
+
+.dice-face-2 {
+  background: linear-gradient(145deg, #F8FAFC 0%, #E2E8F0 60%, #CBD5E1 100%);
+  transform: rotateY(180deg) translateZ(32px);
+}
+
+.dice-face-3 {
+  background: linear-gradient(145deg, #F1F5F9 0%, #E2E8F0 50%, #CBD5E1 100%);
+  filter: brightness(0.92);
+  transform: rotateY(90deg) translateZ(32px);
+}
+
+.dice-face-4 {
+  background: linear-gradient(145deg, #F8FAFC 0%, #E2E8F0 50%, #CBD5E1 100%);
+  filter: brightness(0.94);
+  transform: rotateY(-90deg) translateZ(32px);
+}
+
+.dice-face-5 {
+  background: linear-gradient(145deg, #FFFFFF 0%, #FFFFFF 40%, #F8FAFC 100%);
+  filter: brightness(1.06);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.9), inset 2px 2px 4px rgba(255, 255, 255, 1), 0 3px 6px rgba(0, 0, 0, 0.15);
+  transform: rotateX(90deg) translateZ(32px);
+}
+
+.dice-face-6 {
+  background: linear-gradient(145deg, #CBD5E1 0%, #94A3B8 100%);
+  filter: brightness(0.85);
+  transform: rotateX(-90deg) translateZ(32px);
+}
+
+@keyframes dice-toss-1 {
+  0% { transform: translateY(0px) scale(1); }
+  28% { transform: translateY(-70px) scale(1.07); }
+  62% { transform: translateY(0px) scale(0.95); }
+  76% { transform: translateY(-20px) scale(1.02); }
+  88% { transform: translateY(0px) scale(0.98); }
+  95% { transform: translateY(-4px) scale(1.0); }
+  100% { transform: translateY(0px) scale(1); }
+}
+
+@keyframes dice-toss-2 {
+  0% { transform: translateY(0px) scale(1); }
+  28% { transform: translateY(-80px) scale(1.08); }
+  62% { transform: translateY(0px) scale(0.94); }
+  76% { transform: translateY(-24px) scale(1.02); }
+  88% { transform: translateY(0px) scale(0.98); }
+  95% { transform: translateY(-5px) scale(1.0); }
+  100% { transform: translateY(0px) scale(1); }
+}
+
+@keyframes dice-shadow {
+  0% { transform: scale(1); opacity: 0.6; filter: blur(3px); }
+  30% { transform: scale(0.4); opacity: 0.2; filter: blur(6px); }
+  65% { transform: scale(1.2); opacity: 0.85; filter: blur(2px); }
+  78% { transform: scale(0.7); opacity: 0.4; filter: blur(4px); }
+  90% { transform: scale(1.1); opacity: 0.75; filter: blur(2px); }
+  100% { transform: scale(1); opacity: 0.6; filter: blur(3px); }
+}
+
+@keyframes table-shake {
+  0%, 100% { transform: translateY(0) scale(1); }
+  25% { transform: translateY(2px) scale(0.998); }
+  50% { transform: translateY(-2px) scale(1.002); }
+  75% { transform: translateY(1px) scale(0.999); }
+}
+
+@keyframes spark-burst {
+  0% { transform: scale(0.4) rotate(0deg); opacity: 1; }
+  50% { transform: scale(1.2) rotate(180deg); opacity: 0.9; }
+  100% { transform: scale(1.6) rotate(360deg); opacity: 0; }
+}
+
+.animate-dice-toss-1 {
+  animation: dice-toss-1 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.animate-dice-toss-2 {
+  animation: dice-toss-2 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.12s forwards;
+}
+
+.animate-dice-shadow-1 {
+  animation: dice-shadow 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.animate-dice-shadow-2 {
+  animation: dice-shadow 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) 0.12s forwards;
+}
+
+.animate-table-shake {
+  animation: table-shake 0.25s ease-out;
+}
+
+.animate-spark-burst {
+  animation: spark-burst 0.8s ease-out forwards;
+}
+
+/* 3D Spin & Win Prize Wheel Styling */
+.wheel-stage {
+  perspective: 800px;
+  perspective-origin: 50% 50%;
+}
+
+.wheel-3d-tilt {
+  transform: rotateX(20deg);
+  transform-style: preserve-3d;
+}
+
+.wheel-thickness-edge {
+  transform: translateZ(-16px) scale(1.025);
+  box-shadow: 0 20px 40px rgba(10, 2, 25, 0.85), 0 6px 14px rgba(0, 0, 0, 0.6);
+}
+
+@keyframes flapper-tick {
+  0% { transform: translateX(-50%) rotate(-14deg); }
+  100% { transform: translateX(-50%) rotate(12deg); }
+}
+
+.animate-flapper-flick {
+  animation: flapper-tick 0.075s ease-in-out infinite alternate;
+}
+
+@keyframes bulb-pulse {
+  0%, 100% { opacity: 0.4; filter: brightness(0.8); }
+  50% { opacity: 1; filter: brightness(1.3) drop-shadow(0 0 5px #FACC15); }
+}
+
+.animate-bulb-fast {
+  animation: bulb-pulse 0.22s ease-in-out infinite alternate;
+}
+
+.animate-bulb-slow {
+  animation: bulb-pulse 1.1s ease-in-out infinite alternate;
+}
+
+@keyframes badge-tray-pop {
+  0% { transform: scale(0.4) translateY(12px); opacity: 0; }
+  70% { transform: scale(1.2) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.animate-badge-pop {
+  animation: badge-tray-pop 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.25) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dice-cube {
+    transition: opacity 0.2s ease-in-out !important;
+  }
+  .animate-dice-toss-1,
+  .animate-dice-toss-2,
+  .animate-dice-shadow-1,
+  .animate-dice-shadow-2,
+  .animate-table-shake,
+  .animate-spark-burst,
+  .animate-flapper-flick,
+  .animate-bulb-fast,
+  .animate-bulb-slow,
+  .animate-badge-pop {
+    animation: none !important;
+  }
+}
+
+/* Jigsaw Puzzle Fit 3D & Felt Stage Styling */
+.puzzle-board-felt {
+  background: radial-gradient(circle at 50% 40%, #3b1477 0%, #240a4d 65%, #180536 100%);
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.65), 0 8px 24px rgba(18, 4, 38, 0.4);
+}
+
+@keyframes slot-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px) rotate(-1deg); }
+  40%, 80% { transform: translateX(4px) rotate(1deg); }
+}
+
+.animate-slot-shake {
+  animation: slot-shake 0.35s ease-in-out;
+}
+
+@keyframes snap-pop {
+  0% { transform: scale(0.92); opacity: 0.8; }
+  60% { transform: scale(1.04); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.animate-snap-pop {
+  animation: snap-pop 0.28s cubic-bezier(0.18, 0.89, 0.32, 1.25) forwards;
+}
+
+@keyframes float-delta {
+  0% { transform: translate(-50%, 0) scale(0.85); opacity: 0; }
+  25% { transform: translate(-50%, -8px) scale(1.1); opacity: 1; }
+  80% { transform: translate(-50%, -22px) scale(1); opacity: 0.9; }
+  100% { transform: translate(-50%, -30px) scale(0.95); opacity: 0; }
+}
+
+.animate-float-delta {
+  animation: float-delta 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes shine-sweep {
+  0% { transform: translateX(-120%) skewX(-20deg); opacity: 0; }
+  20% { opacity: 0.7; }
+  80% { opacity: 0.7; }
+  100% { transform: translateX(220%) skewX(-20deg); opacity: 0; }
+}
+
+.animate-shine-sweep {
+  animation: shine-sweep 1.2s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-slot-shake,
+  .animate-snap-pop,
+  .animate-float-delta,
+  .animate-shine-sweep {
+    animation: none !important;
+  }
+}
+
+/* Space Run 3D Perspective Runway & Particle Styling */
+.space-runway-container {
+  perspective: 450px;
+  perspective-origin: 50% 25%;
+}
+
+.space-runway-grid {
+  transform: rotateX(46deg);
+  transform-origin: 50% 100%;
+  transform-style: preserve-3d;
+}
+
+.ship-lane-glide {
+  transition: left 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.15), transform 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.15);
+  will-change: left, transform;
+}
+
+@keyframes ship-flame-flicker {
+  0%, 100% { transform: scaleY(1) scaleX(1); opacity: 0.9; }
+  50% { transform: scaleY(1.3) scaleX(0.85); opacity: 1; filter: drop-shadow(0 0 8px #38BDF8); }
+}
+
+.animate-ship-flame {
+  animation: ship-flame-flicker 0.12s ease-in-out infinite alternate;
+}
+
+@keyframes token-glow-spin {
+  0% { transform: rotateY(0deg); }
+  50% { transform: rotateY(180deg) scale(1.08); }
+  100% { transform: rotateY(360deg); }
+}
+
+.animate-token-spin {
+  animation: token-glow-spin 1.8s linear infinite;
+}
+
+@keyframes laser-barrier-pulse {
+  0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 6px #F43F5E); }
+  50% { opacity: 1; filter: drop-shadow(0 0 14px #FACC15) brightness(1.2); }
+}
+
+.animate-laser-pulse {
+  animation: laser-barrier-pulse 0.22s ease-in-out infinite alternate;
+}
+
+@keyframes asteroid-spin-slow {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.animate-asteroid-spin {
+  animation: asteroid-spin-slow 6s linear infinite;
+}
+
+@keyframes debris-scatter-1 {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate(-60px, -40px) rotate(-180deg) scale(0.4); opacity: 0; }
+}
+@keyframes debris-scatter-2 {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate(60px, -45px) rotate(220deg) scale(0.35); opacity: 0; }
+}
+@keyframes debris-scatter-3 {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate(-45px, 50px) rotate(-140deg) scale(0.3); opacity: 0; }
+}
+@keyframes debris-scatter-4 {
+  0% { transform: translate(0, 0) rotate(0deg) scale(1); opacity: 1; }
+  100% { transform: translate(50px, 45px) rotate(160deg) scale(0.3); opacity: 0; }
+}
+
+.animate-debris-1 { animation: debris-scatter-1 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-debris-2 { animation: debris-scatter-2 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-debris-3 { animation: debris-scatter-3 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-debris-4 { animation: debris-scatter-4 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes victory-hyperdrive {
+  0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+  40% { transform: translate(-50%, -10px) scale(1.1); opacity: 1; }
+  100% { transform: translate(-50%, -240px) scale(0.1); opacity: 0; }
+}
+
+.animate-victory-hyperdrive {
+  animation: victory-hyperdrive 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes whoosh-streak {
+  0% { transform: translateY(-40px); opacity: 0; }
+  40% { opacity: 0.9; }
+  100% { transform: translateY(60px); opacity: 0; }
+}
+
+.animate-whoosh {
+  animation: whoosh-streak 0.28s ease-out forwards;
+}
+
+/* Bubble Shooter Animations */
+@keyframes bubble-settle {
+  0% { transform: scale(0.85, 1.15); }
+  50% { transform: scale(1.12, 0.88); }
+  75% { transform: scale(0.96, 1.04); }
+  100% { transform: scale(1, 1); }
+}
+
+.animate-bubble-settle {
+  animation: bubble-settle 0.24s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+}
+
+@keyframes bubble-burst {
+  0% { transform: scale(1); opacity: 1; filter: brightness(1.2); }
+  45% { transform: scale(1.35); opacity: 0.9; filter: brightness(1.8); }
+  100% { transform: scale(0); opacity: 0; }
+}
+
+.animate-bubble-burst {
+  animation: bubble-burst 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes bubble-drop-fall {
+  0% { transform: translateY(0) scale(1); opacity: 1; }
+  40% { transform: translateY(30px) scale(0.95); opacity: 0.9; }
+  100% { transform: translateY(220px) scale(0.5); opacity: 0; }
+}
+
+.animate-bubble-drop {
+  animation: bubble-drop-fall 0.45s cubic-bezier(0.55, 0.055, 0.675, 0.19) forwards;
+}
+
+@keyframes score-float-rise {
+  0% { transform: translateY(0) scale(0.8); opacity: 0; }
+  20% { transform: translateY(-8px) scale(1.1); opacity: 1; }
+  80% { transform: translateY(-28px) scale(1); opacity: 1; }
+  100% { transform: translateY(-42px) scale(0.9); opacity: 0; }
+}
+
+.animate-score-float {
+  animation: score-float-rise 0.75s ease-out forwards;
+}
+
+@keyframes rainbow-shine-sweep {
+  0% { transform: translateX(-120%) rotate(25deg); }
+  100% { transform: translateX(220%) rotate(25deg); }
+}
+
+.animate-rainbow-sweep {
+  animation: rainbow-shine-sweep 1.2s ease-in-out infinite;
+}
+
+@keyframes bubble-flight {
+  0% {
+    left: var(--flight-start-x, 50%);
+    top: var(--flight-start-y, 90%);
+    transform: translate(-50%, -50%) scale(0.9);
+    opacity: 1;
+  }
+  100% {
+    left: var(--flight-end-x);
+    top: var(--flight-end-y);
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-bubble-flight {
+  animation: bubble-flight 0.18s ease-in forwards;
+}
+
+/* Target Hit Animations */
+@keyframes target-spawn-pop {
+  0% { transform: translate(-50%, -50%) scale(0.3); opacity: 0.4; }
+  60% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+}
+
+.animate-target-spawn {
+  animation: target-spawn-pop 0.18s cubic-bezier(0.18, 0.9, 0.32, 1.2) forwards;
+}
+
+@keyframes shatter-burst {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1.6); opacity: 0; }
+}
+
+.animate-shatter {
+  animation: shatter-burst 0.35s ease-out forwards;
+}
+
+@keyframes miss-ripple-pulse {
+  0% { transform: translate(-50%, -50%) scale(0.2); opacity: 1; border-color: rgba(239, 68, 68, 1); }
+  100% { transform: translate(-50%, -50%) scale(1.5); opacity: 0; border-color: rgba(239, 68, 68, 0); }
+}
+
+.animate-miss-ripple {
+  animation: miss-ripple-pulse 0.4s ease-out forwards;
+}
+
+@keyframes camera-pulse-shake {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.012); }
+  100% { transform: scale(1); }
+}
+
+.animate-camera-pulse {
+  animation: camera-pulse-shake 0.15s ease-out forwards;
+}
+
+@keyframes edge-flash-red {
+  0% { box-shadow: inset 0 0 24px rgba(239, 68, 68, 0.8); }
+  100% { box-shadow: inset 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+.animate-edge-flash {
+  animation: edge-flash-red 0.3s ease-out forwards;
+}
+
+/* Fruit Smash Keyframe Animations */
+@keyframes fruit-pop-burst {
+  0% { transform: scale(1.15, 0.85); opacity: 1; }
+  40% { transform: scale(1.3); opacity: 0.9; }
+  100% { transform: scale(0.1); opacity: 0; }
+}
+
+.animate-fruit-pop {
+  animation: fruit-pop-burst 0.22s cubic-bezier(0.2, 0.8, 0.25, 1) forwards;
+}
+
+@keyframes fruit-drop-gravity {
+  0% { transform: translateY(-100%); opacity: 0.3; }
+  60% { transform: translateY(4%); opacity: 1; }
+  85% { transform: translateY(-2%); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+
+.animate-fruit-drop {
+  animation: fruit-drop-gravity 0.28s cubic-bezier(0.34, 1.25, 0.64, 1) forwards;
+}
+
+@keyframes fruit-single-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px) rotate(-3deg); }
+  40%, 80% { transform: translateX(4px) rotate(3deg); }
+}
+
+.animate-fruit-shake {
+  animation: fruit-single-shake 0.35s ease-in-out;
+}
+
+@keyframes juice-droplet-burst {
+  0% { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--drop-x, 0px), var(--drop-y, 0px)) scale(0); opacity: 0; }
+}
+
+.animate-juice-drop {
+  animation: juice-droplet-burst 0.4s cubic-bezier(0.12, 0.8, 0.32, 1) forwards;
+}
+
+@keyframes goal-flash-glow {
+  0%, 100% { box-shadow: 0 0 8px rgba(250, 204, 21, 0.5); }
+  50% { box-shadow: 0 0 22px rgba(250, 204, 21, 1), inset 0 0 10px rgba(255, 255, 255, 0.9); }
+}
+
+.animate-goal-flash {
+  animation: goal-flash-glow 0.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ship-flame,
+  .animate-token-spin,
+  .animate-laser-pulse,
+  .animate-asteroid-spin,
+  .animate-debris-1,
+  .animate-debris-2,
+  .animate-debris-3,
+  .animate-debris-4,
+  .animate-victory-hyperdrive,
+  .animate-whoosh,
+  .animate-bubble-flight,
+  .animate-bubble-settle,
+  .animate-bubble-burst,
+  .animate-bubble-drop,
+  .animate-score-float,
+  .animate-rainbow-sweep,
+  .animate-target-spawn,
+  .animate-shatter,
+  .animate-miss-ripple,
+  .animate-camera-pulse,
+  .animate-edge-flash,
+  .animate-fruit-pop,
+  .animate-fruit-drop,
+  .animate-fruit-shake,
+  .animate-juice-drop,
+  .animate-goal-flash {
+    animation: none !important;
+  }
 }

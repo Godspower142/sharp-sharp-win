@@ -16,12 +16,14 @@ Players browse casual games, create an account, get **3 free plays per game** (s
 2. **No wallet, no balances, no deposit/withdraw, no stored value.** Not in UI, not in DB, not in mock data.
 3. **Never trust the client** for score, play count, attempt number, timing, or pass status. The server decides all of them.
 4. **No fake numbers in any UI**: no "500K players", "100+ games", "₦250,000 prize pool", no invented balances. Show real data or hide the element.
-5. **No cash or cash-equivalent rewards** anywhere in the MVP. **Spin & Win and Lucky Dice are NOT built in the MVP.**
+5. **No cash or cash-equivalent rewards anywhere. Spin & Win and Lucky Dice are visible by default; NEXT_PUBLIC_ENABLE_CHANCE_GAMES=false is the kill switch. Virtual non-cash rewards only.**
 6. **No pay-to-win**: no boosts, extra lives, multipliers or extra official attempts tied to the pass.
 7. **Secrets** live only in `.env.local` / host env. Never hardcode, never log, never commit.
 8. **Don't install a dependency** without writing why in `PROGRESS.md`. Never install payment SDKs.
 9. **Never delete or rewrite files outside your task.** Small, reviewable changes.
 10. Rename "Candy Boom" in all code and UI to **"Sweet Match"** (trademark risk; Gp may change later).
+11. **Demo tools stay. While Gp is building and testing, KEEP the 'Reset Demo Free Plays' links and the 'Demo build' tag visible. Do not hide, remove or clean them up unless Gp asks.**
+12. **Scope is all 12 games, built one at a time in the order in BUILD_PLAN.md. Do not skip ahead or build several at once.**
 
 ## 2b. PARKED (do not touch until Gp says so)
 - Wallet screen and Pass screen (all UI, routes, mock data, nav items)
@@ -81,7 +83,7 @@ If a reference image shows Wallet or Pass, ignore that part of the image.
 - Admin routes need role check (`profiles.role = 'admin'`) server-side, and write to `audit_logs`.
 
 ## 7. Out of scope for now
-Pass and Wallet screens (parked), payments (Claude does it), wallet, Spin & Win, Lucky Dice, cash championship, sponsorship, ads, native apps, multiplayer.
+Pass and Wallet screens (parked), payments (Claude does it), wallet, cash championship, sponsorship, ads, native apps, multiplayer.
 
 ## 8. Open decisions: ask Gp, don't assume
 - Abandoned/disconnected play: spec says it counts once gameplay begins. Implement a configurable `RESUME_GRACE_SECONDS` (default **0** = spec behaviour) until Gp decides.

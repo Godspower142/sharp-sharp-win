@@ -29,7 +29,7 @@ All numbers come from the blueprint (v3.1) and are **initial values to be tuned 
 - **Success:** survive full 60 s. **Tiebreak:** survival time. Championship runs use an identical seeded course.
 - Verify: fixed-timestep deterministic simulation shared by client and server; input log replay.
 
-## Later phases (do NOT build in the MVP)
+## Remaining games (build next, one at a time, in order)
 | Game | Key rules | Phase |
 |---|---|---|
 | Sweet Match (was Candy Boom, rename) | 90 s, 10/candy, +20 for 4+, +20 per combo; success 500; tiebreak faster | 2 |
@@ -37,8 +37,8 @@ All numbers come from the blueprint (v3.1) and are **initial values to be tuned 
 | Bubble Shooter | 30 shots, 20/bubble, +100 board clear; success clear in 30 shots; tiebreak fewer shots | 2 |
 | Puzzle Fit | 12 pieces, 120 s, +100/piece, −5 wrong, +1 per unused second; success all 12; tiebreak faster | 2 |
 | Word Hunt | 90 s, 10 targets, 20 per letter, +100 all ten; success ≥7; needs dictionary | 2 |
-| Spin & Win | non-cash virtual wheel only; legal review first | After legal |
-| Lucky Dice | non-cash virtual dice only; legal review first | After legal |
+| Spin & Win | Spin & Win and Lucky Dice are visible by default; NEXT_PUBLIC_ENABLE_CHANCE_GAMES=false is the kill switch. Virtual non-cash rewards only. | Chance |
+| Lucky Dice | Spin & Win and Lucky Dice are visible by default; NEXT_PUBLIC_ENABLE_CHANCE_GAMES=false is the kill switch. Virtual non-cash rewards only. | Chance |
 
 ## Championship rules (Phase 3, for later)
 Free entry, verified adults 18+, one official attempt per week, one designated game announced in advance (Tier A or B only at first), locked rules version, published tiebreakers, no paid advantage, appeal process. Prize only if funded, announced and legally cleared. Chance games never affect eligibility.

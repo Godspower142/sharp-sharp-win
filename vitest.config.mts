@@ -13,6 +13,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),
+      '@engines': path.resolve(import.meta.dirname, './packages/engines'),
     },
   },
 });
