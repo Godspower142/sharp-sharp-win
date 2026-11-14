@@ -18,6 +18,7 @@ import {
 import { FruitIcon } from './FruitIcons';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { deviceTierManager } from '@/lib/perf/deviceTier';
 import { FruitSmashAudioSynthesizer } from './FruitSmashAudio';
 import {
   calculateGroupScorePreview,
@@ -309,8 +310,11 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
           text: `+${current.config.pointsPerFruit}`,
         });
 
-        // 4 juice droplets per cleared tile
-        for (let i = 0; i < 4; i++) {
+        // Juice droplets capped by device tier
+        const maxTierParticles = deviceTierManager.getLimits().maxParticlesPerBurst;
+        const dropsPerTile = Math.max(1, Math.min(4, Math.floor(maxTierParticles / Math.max(1, group.length))));
+        for (let i = 0; i < dropsPerTile; i++) {
+          if (newDroplets.length >= maxTierParticles) break;
           const angle = (i * Math.PI) / 2 + (Math.random() * 0.4 - 0.2);
           const dist = 24 + Math.random() * 22;
           newDroplets.push({
@@ -812,7 +816,7 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
                     width: `${drop.size}px`,
                     height: `${drop.size}px`,
                     backgroundColor: drop.color,
-                    boxShadow: `0 0 6px ${drop.color}`,
+                    boxShadow: deviceTierManager.getLimits().allowHeavyGlow ? `0 0 6px ${drop.color}` : 'none',
                     '--drop-x': `${drop.dx}px`,
                     '--drop-y': `${drop.dy}px`,
                   } as React.CSSProperties

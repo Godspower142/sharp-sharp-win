@@ -25,6 +25,45 @@ export interface MatchGroup {
   cells: GridPos[];
 }
 
+export interface FallItem {
+  from: GridPos;
+  to: GridPos;
+  candyType: CandyType;
+}
+
+export interface RefillItem {
+  to: GridPos;
+  candyType: CandyType;
+  fromRow: number;
+}
+
+export interface RemovalItem {
+  pos: GridPos;
+  candyType: CandyType;
+  groupSize: number;
+}
+
+export interface CascadeTraceStep {
+  step: number;
+  matches: MatchGroup[];
+  removals: RemovalItem[];
+  falls: FallItem[];
+  refills: RefillItem[];
+  pointsEarned: number;
+  comboBonusEarned: number;
+  gridAfterStep: CandyType[][];
+}
+
+export interface MoveTrace {
+  isValid: boolean;
+  from: GridPos;
+  to: GridPos;
+  steps: CascadeTraceStep[];
+  finalGrid: CandyType[][];
+  totalPoints: number;
+  comboCount: number;
+}
+
 export interface CascadeStep {
   matches: MatchGroup[];
   pointsEarned: number;

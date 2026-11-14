@@ -16,6 +16,8 @@ import {
 } from '@/lib/api/demo';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { soundManager } from '@/lib/audio/SoundManager';
+import { ParticleBurst } from '@/components/effects/ParticleBurst';
 import { WheelSliceIcon } from './WheelSliceIcons';
 import {
   calculateFinalSpinAngle,
@@ -44,64 +46,14 @@ const SLICE_COLORS = [
   '#0EA5E9', // 7: Rocket (sky-500)
 ];
 
-// Web Audio API Synthesizer (OFF by default on first load)
+// Web Audio API Synthesizer (routed through shared SoundManager)
 class WheelAudioSynthesizer {
-  private ctx: AudioContext | null = null;
-
-  private init() {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-  }
-
   playTick() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(620, now);
-      osc.frequency.exponentialRampToValueAtTime(180, now + 0.025);
-      gain.gain.setValueAtTime(0.12, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.025);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.028);
-    } catch {}
+    soundManager.play('tick', 'spin-and-win');
   }
 
   playLanding() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      // Cheerful chime chord
-      const notes = [440, 554.37, 659.25, 880];
-      notes.forEach((freq, idx) => {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + idx * 0.06);
-        gain.gain.setValueAtTime(0.14, now + idx * 0.06);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.3);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now + idx * 0.06);
-        osc.stop(now + idx * 0.06 + 0.32);
-      });
-    } catch {}
+    soundManager.play('land', 'spin-and-win');
   }
 }
 
@@ -483,13 +435,14 @@ export function SpinAndWinGame({ onBackToGames }: SpinAndWinGameProps) {
               </div>
             </div>
 
-            {/* Sparkle Burst on Landing (CSS only) */}
+            {/* Sparkle Burst on Landing */}
             {showSparkles && (
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-40">
-                <div className="animate-spark-burst text-3xl">
-                  ✨🌟🎉🌟✨
-                </div>
-              </div>
+              <ParticleBurst
+                active={showSparkles}
+                color="#FACC15"
+                x={50}
+                y={50}
+              />
             )}
 
             {/* Rotating Wheel Disc: Flat tilt-free with soft drop shadow */}

@@ -2,8 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { GemMatchEngine } from '@engines/gem-match';
+import { GemMatchEngine, traceMove } from '@engines/gem-match';
 import {
   GemMatchAction,
   GemMatchState,
@@ -16,50 +15,85 @@ import {
   resetDemoPlays,
   DemoFinishResult,
 } from '@/lib/api/demo';
-import { GemIcon } from './GemIcons';
+import { GameStage } from '../GameStage';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import {
+  Match3Board,
+  Match3Theme,
+  Match3TracePlayer,
+  PraiseTierInfo,
+  BurstParticle,
+  FloatingScore,
+  PitchLadder,
+} from '../match3';
+import { GemPiece, getGemColor, GEM_PIECE_TYPES } from './GemPieces';
+import { gemAudio } from './GemMatchAudio';
 
 interface GemMatchGameProps {
   onBackToGames?: () => void;
 }
 
 const engine = new GemMatchEngine();
+const tracePlayer = new Match3TracePlayer();
+const pitchLadder = new PitchLadder();
 
-interface SwapAnimation {
-  from: GridPos;
-  to: GridPos;
-  direction: 'forward' | 'reverting';
-}
+export const gemMatchTheme: Match3Theme = {
+  themeId: 'gem-match',
+  displayName: 'Gem Match',
+  boardBgClass: 'bg-[#18092B]/90',
+  boardFrameClass:
+    'border-amber-400/60 bg-gradient-to-b from-[#2E1065] via-[#1E0B38] to-[#120424] shadow-[0_0_35px_rgba(251,191,36,0.18)]',
+  cellBgClass: 'bg-[#260D42]/70 border border-amber-400/20 backdrop-blur-xs',
+  accentColor: '#F59E0B',
+  pieceTypes: GEM_PIECE_TYPES,
+  renderPiece: (type: string, isSparkling?: boolean) => (
+    <GemPiece type={type} isSparkling={isSparkling} />
+  ),
+  getPieceColor: getGemColor,
+};
 
 export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
-  // Game lifecycle: 'idle' | 'playing' | 'animating' | 'finished'
+  // Game lifecycle: 'idle' | 'countdown' | 'playing' | 'finale' | 'finished'
   const [gameState, setGameState] = useState<
-    'idle' | 'playing' | 'animating' | 'finished'
+    'idle' | 'countdown' | 'playing' | 'finale' | 'finished'
   >('idle');
+  const [countdownValue, setCountdownValue] = useState<number | string>(3);
   const [engineState, setEngineState] = useState<GemMatchState | null>(null);
+  const [displayGrid, setDisplayGrid] = useState<string[][]>([]);
   const [seed, setSeed] = useState<string>('');
   const [actions, setActions] = useState<GemMatchAction[]>([]);
-  const [selectedCell, setSelectedCell] = useState<GridPos | null>(null);
-  const [swapAnim, setSwapAnim] = useState<SwapAnimation | null>(null);
-  const [lastMoveFeedback, setLastMoveFeedback] = useState<string | null>(null);
+  const [displayedScore, setDisplayedScore] = useState<number>(0);
+  const [displayedRemainingMoves, setDisplayedRemainingMoves] = useState<number>(30);
   const [trialsRemaining, setTrialsRemaining] = useState<number>(3);
   const [personalBest, setPersonalBest] = useState<number | null>(null);
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  const startTimeRef = useRef<number>(0);
-  const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const dragStartRef = useRef<{ r: number; c: number; x: number; y: number } | null>(
-    null
-  );
-  const isSwappingRef = useRef<boolean>(false);
+  // Audio Toggles (Sound & Music OFF by default per prompt)
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
 
-  // Keep actions and seed accessible in callbacks
+  // Board visual state
+  const [isLocked, setIsLocked] = useState<boolean>(false);
+  const [particles, setParticles] = useState<BurstParticle[]>([]);
+  const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
+  const [praiseInfo, setPraiseInfo] = useState<PraiseTierInfo | null>(null);
+  const [boardGlowColor, setBoardGlowColor] = useState<string | null>(null);
+  const [starSweepGroup, setStarSweepGroup] = useState<{ x: number; y: number }[] | null>(null);
+  const [screenShakePx, setScreenShakePx] = useState<number>(0);
+  const [squashingCells, setSquashingCells] = useState<GridPos[]>([]);
+  const [activeSwap, setActiveSwap] = useState<{ from: GridPos; to: GridPos; isReverting?: boolean } | null>(null);
+  const [targetReachedFlash, setTargetReachedFlash] = useState<boolean>(false);
+
+  const startTimeRef = useRef<number>(0);
   const actionsRef = useRef<GemMatchAction[]>([]);
   const seedRef = useRef<string>('');
   const engineStateRef = useRef<GemMatchState | null>(null);
+  const sfxEnabledRef = useRef<boolean>(false);
+  const musicEnabledRef = useRef<boolean>(false);
+  const isTargetReachedRef = useRef<boolean>(false);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -72,6 +106,21 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
   useEffect(() => {
     engineStateRef.current = engineState;
   }, [engineState]);
+
+  useEffect(() => {
+    sfxEnabledRef.current = sfxEnabled;
+  }, [sfxEnabled]);
+
+  useEffect(() => {
+    musicEnabledRef.current = musicEnabled;
+    if (gameState === 'playing') {
+      if (musicEnabled) {
+        void gemAudio.startMusic(true);
+      } else {
+        gemAudio.stopMusic();
+      }
+    }
+  }, [musicEnabled, gameState]);
 
   // Load demo status on mount
   const refreshStatus = useCallback(async () => {
@@ -88,16 +137,19 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
     refreshStatus();
   }, [refreshStatus]);
 
+  // Teardown music on unmount
   useEffect(() => {
     return () => {
-      if (animationTimeoutRef.current) clearTimeout(animationTimeoutRef.current);
+      gemAudio.stopMusic();
+      tracePlayer.stop();
     };
   }, []);
 
-  // Handle game finish
+  // Handle Game Finish submission
   const handleGameFinish = useCallback(
     async (finalActions: GemMatchAction[], currentSeed: string) => {
       try {
+        gemAudio.stopMusic();
         const resultData = await finishDemoSession(
           'gem-match',
           currentSeed,
@@ -108,196 +160,264 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
         setPersonalBest(resultData.personalBest);
         setGameState('finished');
       } catch (err) {
-        console.error('Error finishing gem match demo session:', err);
-        setGameState('finished');
+        console.error('Failed to submit demo session:', err);
       }
     },
     []
   );
 
-  // Start new game session
-  const handleStartGame = async () => {
-    if (trialsRemaining <= 0) {
-      setShowPaywall(true);
-      return;
-    }
+  // Moves-Left Finale sequence
+  const startMovesLeftFinale = useCallback(
+    (baseEngineState: GemMatchState, finalActions: GemMatchAction[]) => {
+      setGameState('finale');
+      setIsLocked(true);
 
-    try {
-      setIsLoading(true);
-      const session = await startDemoSession('gem-match');
-      const config = engine.createConfig(session.seed);
-      const initialEngineState = engine.init(config);
-
-      setSeed(session.seed);
-      setEngineState(initialEngineState);
-      setActions([]);
-      setSelectedCell(null);
-      setSwapAnim(null);
-      setLastMoveFeedback(null);
-      setTrialsRemaining(session.trialsRemaining);
-      setGameState('playing');
-      isSwappingRef.current = false;
-      startTimeRef.current = Date.now();
-    } catch (err: unknown) {
-      if (err instanceof Error && err.message === 'PASS_REQUIRED') {
-        setShowPaywall(true);
-      }
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // Core swap execution with smooth animation
-  const executeSwap = useCallback(
-    (from: GridPos, to: GridPos) => {
-      const current = engineStateRef.current;
-      if (!current || isSwappingRef.current) return;
-
-      isSwappingRef.current = true;
-      setSelectedCell(null);
-      setGameState('animating');
-
-      const elapsed = Date.now() - startTimeRef.current;
-      const action: GemMatchAction = {
-        type: 'SWAP',
-        from,
-        to,
-        t: elapsed,
-      };
-
-      const nextEngineState = engine.reduce(current, action);
-      const updatedActions = [...actionsRef.current, action];
-      const lastResolution =
-        nextEngineState.history[nextEngineState.history.length - 1];
-
-      // Start forward slide animation
-      setSwapAnim({ from, to, direction: 'forward' });
-
-      if (!lastResolution.isValid) {
-        // Invalid swap: slide forward for 180ms, then revert back for 180ms
-        animationTimeoutRef.current = setTimeout(() => {
-          setSwapAnim({ from, to, direction: 'reverting' });
-
-          animationTimeoutRef.current = setTimeout(() => {
-            setSwapAnim(null);
-            isSwappingRef.current = false;
-            setGameState('playing');
-            setLastMoveFeedback('No match formed!');
-            animationTimeoutRef.current = setTimeout(() => {
-              setLastMoveFeedback(null);
-            }, 800);
-          }, 180);
-        }, 180);
+      const unusedMoves = baseEngineState.movesRemaining;
+      if (unusedMoves <= 0) {
+        void handleGameFinish(finalActions, seedRef.current);
         return;
       }
 
-      // Valid swap: complete forward slide in 200ms, then commit new grid
-      animationTimeoutRef.current = setTimeout(() => {
-        setSwapAnim(null);
-        setEngineState(nextEngineState);
-        setActions(updatedActions);
+      let currentUnused = unusedMoves;
+      let runningScore = baseEngineState.score;
+      let tickIndex = 0;
 
-        const points = lastResolution.pointsEarned;
-        const cascadeCount = lastResolution.cascades.length;
-        setLastMoveFeedback(
-          cascadeCount > 1
-            ? `🔥 Combo x${cascadeCount}! +${points} pts`
-            : `+${points} pts!`
-        );
+      const interval = setInterval(() => {
+        if (currentUnused <= 0) {
+          clearInterval(interval);
+          setTimeout(() => {
+            void handleGameFinish(finalActions, seedRef.current);
+          }, 450);
+          return;
+        }
 
-        animationTimeoutRef.current = setTimeout(() => {
-          setLastMoveFeedback(null);
-          isSwappingRef.current = false;
+        currentUnused--;
+        runningScore += 10;
+        tickIndex++;
 
-          if (nextEngineState.isComplete || nextEngineState.movesRemaining <= 0) {
-            handleGameFinish(updatedActions, seedRef.current);
-          } else {
-            setGameState('playing');
-          }
-        }, 350);
-      }, 200);
+        gemAudio.playUnusedMoveTick(tickIndex, sfxEnabledRef.current);
+        setDisplayedScore(runningScore);
+        setDisplayedRemainingMoves(currentUnused);
+
+        // Spawn +10 floating score chip
+        const chipId = `finale-${Date.now()}-${tickIndex}`;
+        setFloatingScores((prev) => [
+          ...prev,
+          {
+            id: chipId,
+            text: '+10',
+            x: 50 + Math.sin(tickIndex * 1.2) * 18,
+            y: 35,
+            isBonus: true,
+          },
+        ]);
+        setTimeout(() => {
+          setFloatingScores((prev) => prev.filter((s) => s.id !== chipId));
+        }, 650);
+      }, 95);
     },
     [handleGameFinish]
   );
 
-  // Handle cell click (tap-to-swap fallback)
-  const handleCellClick = useCallback(
-    (r: number, c: number) => {
-      if (gameState !== 'playing' || !engineState || isSwappingRef.current) return;
-
-      // First click: select cell
-      if (!selectedCell) {
-        setSelectedCell({ r, c });
+  // Start Game (3-2-1 Countdown)
+  const handleStartGame = async () => {
+    try {
+      const session = await startDemoSession('gem-match');
+      if (session.trialsRemaining <= 0) {
+        setShowPaywall(true);
         return;
       }
 
-      // Clicking the already selected cell: deselect
-      if (selectedCell.r === r && selectedCell.c === c) {
-        setSelectedCell(null);
-        return;
-      }
+      setSeed(session.seed);
+      seedRef.current = session.seed;
+      setTrialsRemaining(session.trialsRemaining);
 
-      // Check adjacency
-      const dist =
-        Math.abs(selectedCell.r - r) + Math.abs(selectedCell.c - c);
+      const config = engine.createConfig(session.seed);
+      const initialEngineState = engine.init(config);
 
-      if (dist !== 1) {
-        // Non-adjacent: reselect clicked cell
-        setSelectedCell({ r, c });
-        return;
-      }
+      // Start 3-2-1 Countdown
+      setGameState('countdown');
+      setCountdownValue(3);
+      gemAudio.playCountdownTick(sfxEnabledRef.current);
 
-      // Adjacent: execute swap
-      executeSwap(selectedCell, { r, c });
-    },
-    [gameState, engineState, selectedCell, executeSwap]
-  );
+      let step = 3;
+      const countInterval = setInterval(() => {
+        step--;
+        if (step > 0) {
+          setCountdownValue(step);
+          gemAudio.playCountdownTick(sfxEnabledRef.current);
+        } else if (step === 0) {
+          setCountdownValue('MATCH!');
+          gemAudio.playCountdownGo(sfxEnabledRef.current);
+        } else {
+          clearInterval(countInterval);
 
-  // Pointer drag/swipe gestures for smooth drag-to-swap
-  const handlePointerDown = (r: number, c: number, e: React.PointerEvent) => {
-    if (gameState !== 'playing' || !engineState || isSwappingRef.current) return;
-    dragStartRef.current = { r, c, x: e.clientX, y: e.clientY };
-  };
+          setEngineState(initialEngineState);
+          setDisplayGrid(initialEngineState.grid.map((r) => [...r]));
+          setActions([]);
+          actionsRef.current = [];
+          setDisplayedScore(0);
+          setDisplayedRemainingMoves(30);
+          setGameState('playing');
+          setIsLocked(false);
+          isTargetReachedRef.current = false;
+          pitchLadder.reset();
 
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragStartRef.current || gameState !== 'playing' || isSwappingRef.current)
-      return;
-
-    const dx = e.clientX - dragStartRef.current.x;
-    const dy = e.clientY - dragStartRef.current.y;
-    const DRAG_THRESHOLD = 18;
-
-    if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-      const { r, c } = dragStartRef.current;
-      dragStartRef.current = null; // Consume drag to prevent duplicate firing
-
-      let targetR = r;
-      let targetC = c;
-
-      if (Math.abs(dx) > Math.abs(dy)) {
-        // Horizontal drag
-        targetC = dx > 0 ? c + 1 : c - 1;
-      } else {
-        // Vertical drag
-        targetR = dy > 0 ? r + 1 : r - 1;
-      }
-
-      if (targetR >= 0 && targetR < 7 && targetC >= 0 && targetC < 7) {
-        executeSwap({ r, c }, { r: targetR, c: targetC });
-      }
+          startTimeRef.current = Date.now();
+          void gemAudio.startMusic(musicEnabledRef.current);
+        }
+      }, 850);
+    } catch (err) {
+      console.error('Failed to start demo session:', err);
     }
   };
 
-  const handlePointerUp = () => {
-    dragStartRef.current = null;
-  };
+  // Swap Request Handler from Match3Board
+  const handleSwapRequest = useCallback(
+    (from: GridPos, to: GridPos) => {
+      if (gameState !== 'playing' || isLocked || !tracePlayer.canAcceptInput()) return;
 
-  // Conclude game early to claim unused move bonus
+      const current = engineStateRef.current;
+      if (!current) return;
+
+      // Lock input for cascade execution
+      setIsLocked(true);
+      pitchLadder.reset();
+
+      const elapsed = Date.now() - startTimeRef.current;
+
+      // 1. Compute deterministic move trace
+      const trace = traceMove(
+        current.grid,
+        from,
+        to,
+        current.config.seed,
+        current.movesUsed + 1,
+        current.config
+      );
+
+      // Record SWAP action in replay log
+      const swapAction: GemMatchAction = { type: 'SWAP', from, to, t: elapsed };
+      const updatedActions = [...actionsRef.current, swapAction];
+      setActions(updatedActions);
+
+      // 2. Play animations from trace
+      tracePlayer.play(
+        trace,
+        {
+          onSwapStart: (f, t) => {
+            setActiveSwap({ from: f, to: t });
+          },
+          onSwapRevert: (f, t) => {
+            setActiveSwap({ from: f, to: t, isReverting: true });
+            setTimeout(() => setActiveSwap(null), 140);
+          },
+          onSquashPieces: (positions) => {
+            setSquashingCells(positions);
+          },
+          onClearPieces: (positions) => {
+            setSquashingCells([]);
+            setDisplayGrid((prev) => {
+              const next = prev.map((r) => [...r]);
+              positions.forEach((p) => {
+                next[p.r][p.c] = '';
+              });
+              return next;
+            });
+          },
+          onGravityAndRefill: (step) => {
+            setDisplayGrid(step.gridAfterStep.map((r) => [...r]));
+          },
+          onStepScore: (points, praise, shakePx) => {
+            if (praise) {
+              setPraiseInfo(praise);
+              setBoardGlowColor(praise.glowColor);
+              setTimeout(() => {
+                setPraiseInfo(null);
+                setBoardGlowColor(null);
+              }, 700);
+            }
+            if (shakePx > 0) {
+              setScreenShakePx(shakePx);
+              setTimeout(() => setScreenShakePx(0), 180);
+            }
+          },
+          onSpawnParticles: (newParts) => {
+            setParticles(newParts);
+            setTimeout(() => setParticles([]), 600);
+          },
+          onSpawnFloatingScores: (scores) => {
+            setFloatingScores(scores);
+            setTimeout(() => setFloatingScores([]), 750);
+          },
+          onStarSweep: (sweepPoints) => {
+            setStarSweepGroup(sweepPoints);
+            setTimeout(() => setStarSweepGroup(null), 450);
+          },
+          onPlaySound: (event, meta) => {
+            if (event === 'swap') {
+              gemAudio.playSwap(sfxEnabledRef.current);
+            } else if (event === 'invalid-swap') {
+              gemAudio.playInvalidSwap(sfxEnabledRef.current);
+            } else if (event === 'match-pop') {
+              gemAudio.playCrystalShatter(meta?.step ?? 1, meta?.groupIndex ?? 0, sfxEnabledRef.current);
+            } else if (event === 'group-4') {
+              gemAudio.playGroup4(sfxEnabledRef.current);
+            } else if (event.startsWith('cascade-tier-')) {
+              gemAudio.playCascadeTier(meta?.step ?? 2, sfxEnabledRef.current);
+            } else if (event === 'gravity-land') {
+              gemAudio.playGravityLand(sfxEnabledRef.current);
+            }
+          },
+          onComplete: (finalGrid) => {
+            setActiveSwap(null);
+            setDisplayGrid(finalGrid.map((r) => [...r]));
+
+            // Advance engine state
+            const nextEngineState = engine.reduce(current, swapAction);
+            setEngineState(nextEngineState);
+            setDisplayedScore(nextEngineState.score);
+            setDisplayedRemainingMoves(nextEngineState.movesRemaining);
+            setIsLocked(false);
+
+            // Check target reached (700 pts)
+            if (
+              nextEngineState.score >= nextEngineState.config.targetScore &&
+              !isTargetReachedRef.current
+            ) {
+              isTargetReachedRef.current = true;
+              setTargetReachedFlash(true);
+              gemAudio.playTargetReached(sfxEnabledRef.current);
+              setTimeout(() => setTargetReachedFlash(false), 1600);
+            }
+
+            // Check game completion (30 moves exhausted or player meets target & moves out)
+            if (nextEngineState.isComplete || nextEngineState.movesRemaining <= 0) {
+              if (
+                nextEngineState.isTargetReached &&
+                nextEngineState.targetReachedAtMove !== null &&
+                nextEngineState.config.maxMoves - nextEngineState.targetReachedAtMove > 0
+              ) {
+                // Trigger finale for unused moves
+                startMovesLeftFinale(nextEngineState, updatedActions);
+              } else {
+                void handleGameFinish(updatedActions, seedRef.current);
+              }
+            }
+          },
+        },
+        getGemColor
+      );
+    },
+    [gameState, isLocked, handleGameFinish, startMovesLeftFinale]
+  );
+
+  // Conclude game early to claim unused move bonus once target is met
   const handleClaimBonusAndFinish = () => {
-    if (!engineState) return;
-    const finishedState = engine.finishEarly(engineState);
-    setEngineState(finishedState);
-    handleGameFinish(actions, seed);
+    if (!engineState || isLocked || gameState !== 'playing') return;
+    const finalEngineState = engine.finishEarly(engineState);
+    setEngineState(finalEngineState);
+    startMovesLeftFinale(engineState, actions);
   };
 
   const handleResetFreePlays = () => {
@@ -305,362 +425,288 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
     refreshStatus();
   };
 
-  const currentScore = engineState?.score ?? 0;
-  const targetScore = engineState?.config.targetScore ?? 700;
-  const targetPercent = Math.min(100, Math.round((currentScore / targetScore) * 100));
+  const currentScore = displayedScore;
+  const targetScore = 700;
+  const targetProgressPercent = Math.min(100, (currentScore / targetScore) * 100);
+  const remainingMoves = displayedRemainingMoves;
 
   return (
-    <div className="w-full max-w-md mx-auto">
+    <GameStage
+      gameId="gem-match"
+      gameTitle="Gem Match"
+      isPlayMode={gameState === 'playing' || gameState === 'finale'}
+    >
       {/* Paywall sheet when trials are exhausted */}
       <PaywallSheet
         isOpen={showPaywall}
         onClose={() => setShowPaywall(false)}
-        gameName="Gem Match"
       />
 
       {/* 1. IDLE STATE */}
       {gameState === 'idle' && (
-        <div className="bg-gradient-to-b from-[#0F172A] via-[#1E1B4B] to-ink rounded-3xl p-6 sm:p-8 text-white text-center shadow-xl border border-white/10 space-y-6">
-          {/* Header Bar */}
-          <div className="flex items-center justify-between text-xs font-semibold text-cyan-200">
-            <span className="bg-cyan-950/80 px-2.5 py-1 rounded-full border border-cyan-500/30">
-              Demo build
-            </span>
-            <span>Logic Puzzle</span>
-          </div>
-
-          {/* 3D Gem Logo Asset */}
-          <div className="w-28 h-28 mx-auto flex items-center justify-center relative">
-            <Image
-              src="/images/games/gem-match-3d.png"
-              alt="Gem Match 3D Diamond"
-              width={112}
-              height={112}
-              priority
-              className="w-full h-full object-contain drop-shadow-xl"
-            />
+        <div className="flex flex-col items-center justify-center p-4 text-center space-y-4 max-w-sm mx-auto my-auto min-h-[500px]">
+          {/* Jewel Logo Badge */}
+          <div className="relative w-22 h-22 rounded-3xl bg-gradient-to-tr from-purple-900 via-indigo-950 to-amber-500/20 p-2 shadow-2xl border border-amber-400/40 flex items-center justify-center animate-bounce-subtle">
+            <GemPiece type="diamond" sizePx={58} isSparkling={true} />
           </div>
 
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black font-heading text-white">
+            <h1 className="text-2xl font-black text-white tracking-wide">
               Gem Match
             </h1>
-            <p className="text-xs sm:text-sm text-cyan-200/80 mt-1 max-w-xs mx-auto">
-              Swap adjacent gems to match 3 or more. Reach 700 points within 30 moves to claim victory!
+            <p className="text-xs text-purple-200 mt-1">
+              Swap faceted gems to match 3 or more in a row! Trigger cascades to reach 700 points in 30 moves. Each unused move awards a +10 bonus!
             </p>
           </div>
 
-          {/* Rules Summary Card */}
-          <div className="bg-white/5 rounded-2xl p-4 text-left border border-white/10 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Moves Allowed</span>
-              <span className="font-extrabold text-white">30 Moves</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Score per Gem</span>
-              <span className="font-extrabold text-white">+10 pts</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Match 4+ Combo Bonus</span>
-              <span className="font-extrabold text-cyan-300">+50 pts</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Win Target</span>
-              <span className="font-extrabold text-emerald-400">700 Points</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-white/10 pt-2">
-              <span className="text-slate-300">Unused Moves Bonus</span>
-              <span className="font-extrabold text-yellow-300">+10 / unused move</span>
-            </div>
-          </div>
-
-          {/* Personal Best & Free Plays */}
-          <div className="grid grid-cols-2 gap-3 text-left">
-            <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-              <span className="text-2xs uppercase text-slate-400 block font-semibold">
-                Personal Best
-              </span>
-              <span className="text-lg font-black text-white">
-                {personalBest !== null ? `${personalBest} pts` : '—'}
-              </span>
-            </div>
-            <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-              <span className="text-2xs uppercase text-slate-400 block font-semibold">
-                Free Plays Left
-              </span>
-              <span className="text-lg font-black text-white">
-                {trialsRemaining} / 3
-              </span>
-            </div>
-          </div>
-
-          {/* Start Button */}
-          <div className="space-y-3 pt-2">
-            <button
-              onClick={handleStartGame}
-              disabled={isLoading}
-              className="w-full min-h-[48px] bg-gradient-to-r from-yellow-400 to-amber-500 hover:from-yellow-300 hover:to-amber-400 text-slate-950 font-black rounded-pill text-sm shadow-lg transition-transform active:scale-95 disabled:opacity-50"
-            >
-              {isLoading
-                ? 'Loading...'
-                : trialsRemaining > 0
-                ? 'Start Game'
-                : 'Unlock Pass to Play'}
-            </button>
-
-            {onBackToGames ? (
-              <button
-                onClick={onBackToGames}
-                className="w-full text-center text-xs font-semibold text-slate-400 hover:text-white py-2"
-              >
-                Back to Games
-              </button>
-            ) : (
-              <Link
-                href="/games"
-                className="block text-center text-xs font-semibold text-slate-400 hover:text-white py-2"
-              >
-                Back to Games
-              </Link>
-            )}
-          </div>
-
-          {/* Helper for Playtesting */}
-          <div className="pt-2 border-t border-white/10">
-            <button
-              onClick={handleResetFreePlays}
-              className="text-2xs text-cyan-400 hover:text-cyan-200 underline"
-            >
-              Reset Demo Free Plays (3)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2. PLAYING / ANIMATING STATE */}
-      {(gameState === 'playing' || gameState === 'animating') && engineState && (
-        <div className="space-y-3">
-          {/* Top HUD: Target Progress & Score (Fixed Height, Zero Layout Shift) */}
-          <div className="bg-slate-900 rounded-2xl p-3.5 text-white shadow-sm border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-cyan-300">Target Goal</span>
-                <span className="font-extrabold text-white">
-                  {currentScore} / {targetScore} pts
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <div>
-                  <span className="text-2xs uppercase text-slate-400 block">Moves</span>
-                  <span
-                    className={`font-black text-sm tabular-nums ${
-                      engineState.movesRemaining <= 5
-                        ? 'text-red-400'
-                        : engineState.movesRemaining <= 10
-                        ? 'text-amber-400'
-                        : 'text-white'
-                    }`}
-                  >
-                    {engineState.movesRemaining}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Target Progress Bar */}
-            <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 rounded-full ${
-                  engineState.isTargetReached
-                    ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]'
-                    : 'bg-gradient-to-r from-cyan-400 to-blue-500'
-                }`}
-                style={{ width: `${targetPercent}%` }}
-              />
-            </div>
-
-            {/* Target status banner */}
-            <div className="min-h-[22px] flex items-center justify-center">
-              {engineState.isTargetReached ? (
-                <div className="bg-emerald-950/80 border border-emerald-500/40 rounded-xl px-2.5 py-0.5 text-2xs text-emerald-300 text-center font-bold">
-                  🎉 Target Reached! Claim +10/move or keep playing!
-                </div>
-              ) : (
-                <div className="text-3xs text-slate-400">
-                  Drag or tap to swap adjacent gems
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 7x7 Gem Board Container (Rock-Solid Positioned, Zero Layout Shift) */}
-          <div
-            className="relative bg-slate-950/90 rounded-3xl p-3 shadow-xl border border-slate-800/80 mx-auto select-none"
-            style={{ touchAction: 'none' }}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-          >
-            {/* FLOATING FEEDBACK BADGE (Absolute overlay, never shifts layout) */}
-            {lastMoveFeedback && (
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-30">
-                <div className="bg-amber-400 text-slate-950 px-4 py-1.5 rounded-full font-black text-xs shadow-2xl border-2 border-yellow-200 animate-bounce">
-                  {lastMoveFeedback}
-                </div>
-              </div>
-            )}
-
-            {/* Grid of Gems */}
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-              {engineState.grid.map((row, r) =>
-                row.map((gemType, c) => {
-                  const isSelected =
-                    selectedCell?.r === r && selectedCell?.c === c;
-
-                  // Compute smooth translation if cell is part of swap animation
-                  let transformStyle: React.CSSProperties = {};
-
-                  if (swapAnim) {
-                    const isFrom =
-                      swapAnim.from.r === r && swapAnim.from.c === c;
-                    const isTo = swapAnim.to.r === r && swapAnim.to.c === c;
-
-                    if (swapAnim.direction === 'forward') {
-                      if (isFrom) {
-                        const deltaX = (swapAnim.to.c - swapAnim.from.c) * 100;
-                        const deltaY = (swapAnim.to.r - swapAnim.from.r) * 100;
-                        transformStyle = {
-                          transform: `translate(${deltaX}%, ${deltaY}%)`,
-                          transition:
-                            'transform 200ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      } else if (isTo) {
-                        const deltaX = (swapAnim.from.c - swapAnim.to.c) * 100;
-                        const deltaY = (swapAnim.from.r - swapAnim.to.r) * 100;
-                        transformStyle = {
-                          transform: `translate(${deltaX}%, ${deltaY}%)`,
-                          transition:
-                            'transform 200ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      }
-                    } else if (swapAnim.direction === 'reverting') {
-                      if (isFrom || isTo) {
-                        transformStyle = {
-                          transform: 'translate(0, 0)',
-                          transition:
-                            'transform 180ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      }
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={`${r}-${c}`}
-                      onClick={() => handleCellClick(r, c)}
-                      onPointerDown={(e) => handlePointerDown(r, c, e)}
-                      disabled={gameState === 'animating'}
-                      data-testid={`gem-${r}-${c}`}
-                      aria-label={`Gem at row ${r} column ${c}: ${gemType}`}
-                      style={transformStyle}
-                      className={`aspect-square w-full rounded-xl sm:rounded-2xl flex items-center justify-center p-1 sm:p-1.5 cursor-pointer touch-none ${
-                        isSelected
-                          ? 'bg-white/20 ring-4 ring-yellow-400 scale-105 z-10 shadow-lg'
-                          : 'bg-white/5 hover:bg-white/10 active:scale-95 transition-all duration-150'
-                      }`}
-                    >
-                      <GemIcon
-                        type={gemType}
-                        className="w-full h-full object-contain pointer-events-none"
-                      />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Actions */}
-          <div className="flex items-center justify-between gap-3 pt-1">
-            {engineState.isTargetReached ? (
-              <button
-                onClick={handleClaimBonusAndFinish}
-                className="flex-1 min-h-[44px] bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-pill text-xs shadow-md transition-transform active:scale-95"
-              >
-                Claim Victory (+{engineState.movesRemaining * 10} Bonus)
-              </button>
-            ) : (
-              <button
-                onClick={() => handleGameFinish(actions, seed)}
-                className="text-xs font-semibold text-muted hover:text-ink transition-colors min-h-[44px] px-3"
-              >
-                End Round Early
-              </button>
-            )}
-
-            <button
-              onClick={() => setSelectedCell(null)}
-              disabled={!selectedCell}
-              className="text-xs font-semibold text-purple-700 hover:text-purple-900 disabled:opacity-40 min-h-[44px] px-3"
-            >
-              Clear Selection
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 3. FINISHED / RESULT STATE */}
-      {gameState === 'finished' && finishData && (
-        <div className="space-y-4">
-          <ResultCard
-            score={finishData.result.score}
-            personalBest={finishData.personalBest}
-            isNewPersonalBest={finishData.isNewPersonalBest}
-            trialsRemaining={finishData.trialsRemaining}
-            onPlayAgain={handleStartGame}
-          />
-
-          {/* Outcome summary pill */}
-          <div
-            className={`rounded-2xl p-4 text-center border ${
-              finishData.result.success
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-purple-50 border-purple-200 text-purple-900'
-            }`}
-          >
-            <span className="text-xs uppercase font-bold tracking-wider block">
-              Match Outcome
+          <div className="bg-[#18092B]/80 border border-amber-400/30 rounded-xl p-2.5 text-center w-full">
+            <span className="text-xs font-bold text-amber-300">
+              {trialsRemaining} free plays available
             </span>
-            <p className="text-base font-black mt-0.5">
-              {finishData.result.success
-                ? '🏆 Success! Target Reached (700+ Points)'
-                : 'Target Not Reached (Needed 700 Points)'}
-            </p>
-            <p className="text-xs text-muted mt-1">
-              Moves used: {finishData.result.tiebreak.movesUsed} / 30 • Remaining:{' '}
-              {finishData.result.tiebreak.unusedMoves}
-            </p>
           </div>
+
+          {/* Sound & Music Controls (OFF by default) */}
+          <div className="flex items-center justify-center gap-3 w-full">
+            <button
+              onClick={() => setSfxEnabled(!sfxEnabled)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+                sfxEnabled
+                  ? 'bg-amber-500 border-amber-300 text-purple-950'
+                  : 'bg-[#18092B]/80 border-purple-800 text-purple-300'
+              }`}
+            >
+              <span>{sfxEnabled ? '🔊' : '🔇'}</span>
+              <span>Sound {sfxEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+            <button
+              onClick={() => setMusicEnabled(!musicEnabled)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+                musicEnabled
+                  ? 'bg-amber-500 border-amber-300 text-purple-950'
+                  : 'bg-[#18092B]/80 border-purple-800 text-purple-300'
+              }`}
+            >
+              <span>{musicEnabled ? '🎵' : '🔇'}</span>
+              <span>Music {musicEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+
+          {/* How to Play Rules */}
+          <div className="bg-[#18092B]/60 border border-purple-900/60 rounded-xl p-3 text-left text-xs text-purple-200 space-y-1.5 w-full">
+            <div className="font-bold text-white text-[11px] uppercase tracking-wider text-amber-300">
+              Rules & Scoring
+            </div>
+            <ul className="space-y-1 text-[11px]">
+              <li className="flex items-start gap-1.5">
+                <span className="text-amber-400 font-bold">•</span>
+                <span><strong>Basic Match:</strong> 3 gems = 30 points (+10 per gem).</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-emerald-400 font-bold">•</span>
+                <span><strong>Big Match:</strong> 4 or more gems award an extra <strong>+50 bonus</strong>.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-cyan-400 font-bold">•</span>
+                <span><strong>Target:</strong> Reach 700 points within 30 moves.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-yellow-300 font-bold">•</span>
+                <span><strong>Moves-Left Bonus:</strong> +10 points per unused move once target is met!</span>
+              </li>
+            </ul>
+          </div>
+
+          {personalBest !== null && (
+            <div className="text-xs text-amber-300 bg-amber-400/10 border border-amber-400/20 rounded-lg py-1.5 font-semibold w-full">
+              Personal Best: <span className="font-bold">{personalBest} pts</span>
+            </div>
+          )}
+
+          <button
+            onClick={handleStartGame}
+            disabled={isLoading}
+            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-yellow-300 text-purple-950 font-black text-sm tracking-wide shadow-lg shadow-amber-400/20 active:translate-y-0.5 transition-all"
+          >
+            START GEM MATCH
+          </button>
 
           {onBackToGames ? (
             <button
               onClick={onBackToGames}
-              className="w-full text-center text-xs font-bold text-purple-700 hover:text-purple-900 min-h-[44px]"
+              className="w-full text-center text-xs font-semibold text-purple-300 hover:text-white pt-1"
             >
-              ← Back to All Games
+              Back to Games
             </button>
           ) : (
             <Link
               href="/games"
-              className="block text-center text-xs font-bold text-purple-700 hover:text-purple-900 min-h-[44px] flex items-center justify-center"
+              className="block text-center text-xs font-semibold text-purple-300 hover:text-white pt-1"
             >
               ← Back to All Games
             </Link>
           )}
         </div>
       )}
-    </div>
+
+      {/* 2. COUNTDOWN OVERLAY */}
+      {gameState === 'countdown' && (
+        <div className="h-[460px] flex flex-col items-center justify-center text-center relative select-none">
+          <div className="z-10 flex flex-col items-center animate-snap-pop">
+            <span className="text-xs font-bold uppercase tracking-widest text-amber-300 mb-2">
+              Ready to Match
+            </span>
+            <span className="text-7xl font-black text-amber-400 drop-shadow-[0_0_25px_rgba(251,191,36,0.85)]">
+              {countdownValue}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 3. PLAYING / FINALE STATE */}
+      {(gameState === 'playing' || gameState === 'finale') && (
+        <div className="space-y-2.5 max-w-[480px] mx-auto w-full">
+          {/* Top HUD: Moves, Target Live Bar, Score */}
+          <div className="bg-[#18092B]/90 border border-amber-400/40 rounded-2xl px-3 py-2 space-y-2 shadow-lg shadow-purple-950/40">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-amber-300/80 block">
+                  Score
+                </span>
+                <span className="text-xl font-black leading-none tabular-nums text-amber-300">
+                  {currentScore}
+                </span>
+              </div>
+
+              <div className="text-center">
+                <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
+                  Target
+                </span>
+                <span className="text-sm font-black leading-none text-emerald-400">
+                  700 pts
+                </span>
+              </div>
+
+              <div className="text-right">
+                <span className="text-[9px] uppercase tracking-wider text-amber-300/80 block">
+                  Moves Left
+                </span>
+                <span
+                  className={`text-lg font-black leading-none tabular-nums ${
+                    remainingMoves <= 5
+                      ? 'text-rose-400 animate-pulse'
+                      : 'text-white'
+                  }`}
+                >
+                  {remainingMoves} / 30
+                </span>
+              </div>
+            </div>
+
+            {/* Live Target Progress Bar with Marker at 700 pts */}
+            <div className="relative w-full h-2.5 bg-purple-950 rounded-full overflow-hidden border border-amber-400/30">
+              <div
+                style={{ width: `${targetProgressPercent}%` }}
+                className={`h-full transition-all duration-300 rounded-full ${
+                  targetProgressPercent >= 100
+                    ? 'bg-gradient-to-r from-emerald-400 to-amber-300 shadow-[0_0_10px_#34D399]'
+                    : 'bg-gradient-to-r from-amber-500 to-yellow-300'
+                }`}
+              />
+              {/* Target Marker at 100% */}
+              <div className="absolute right-0 top-0 bottom-0 w-1 bg-amber-200 shadow-[0_0_4px_#FFF]" />
+            </div>
+
+            {/* 30 Moves Pips Counter */}
+            <div className="pt-0.5">
+              <div className="flex items-center justify-between text-[8px] uppercase tracking-wider text-purple-300/70 mb-1 font-semibold">
+                <span>Moves Pip Tracker</span>
+                <span>{30 - remainingMoves} used</span>
+              </div>
+              <div className="grid grid-cols-15 gap-1">
+                {Array.from({ length: 30 }).map((_, idx) => {
+                  const isAvailable = idx < remainingMoves;
+                  return (
+                    <div
+                      key={`pip-${idx}`}
+                      className={`h-2 rounded-full transition-all duration-200 ${
+                        isAvailable
+                          ? 'bg-gradient-to-t from-amber-500 to-yellow-300 shadow-[0_0_4px_rgba(251,191,36,0.8)] border border-amber-200/50'
+                          : 'bg-purple-950/60 border border-purple-800/30 opacity-30 scale-90'
+                      }`}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* Target Met Flash Banner */}
+          {targetReachedFlash && (
+            <div className="p-2 rounded-xl bg-gradient-to-r from-emerald-500 to-amber-500 text-purple-950 font-black text-center text-xs tracking-wider shadow-lg animate-bounce-subtle border border-amber-200">
+              ✨ TARGET MET (700 PTS)! +10 BONUS PER UNUSED MOVE!
+            </div>
+          )}
+
+          {/* Claim Bonus & Finish Early Option if Target Met */}
+          {gameState === 'playing' && currentScore >= 700 && remainingMoves > 0 && (
+            <div className="flex items-center justify-between bg-emerald-950/80 border border-emerald-500/50 rounded-xl px-3 py-1.5 text-xs">
+              <span className="text-emerald-300 font-bold">
+                Target achieved! Claim +{remainingMoves * 10} bonus now?
+              </span>
+              <button
+                onClick={handleClaimBonusAndFinish}
+                className="px-2.5 py-1 bg-emerald-500 hover:bg-emerald-400 text-purple-950 font-black rounded-lg text-[11px] shadow-sm active:scale-95 transition-all"
+              >
+                CLAIM BONUS & FINISH
+              </button>
+            </div>
+          )}
+
+          {/* Responsive Match-3 Board */}
+          <Match3Board
+            theme={gemMatchTheme}
+            grid={displayGrid}
+            rows={7}
+            cols={7}
+            isLocked={isLocked || gameState === 'finale'}
+            onSwapRequest={handleSwapRequest}
+            particles={particles}
+            floatingScores={floatingScores}
+            praiseInfo={praiseInfo}
+            boardGlowColor={boardGlowColor}
+            starSweepGroup={starSweepGroup}
+            screenShakePx={screenShakePx}
+            squashingCells={squashingCells}
+            activeSwap={activeSwap}
+          />
+        </div>
+      )}
+
+      {/* 4. FINISHED STATE (Shared ResultCard) */}
+      {gameState === 'finished' && finishData && (
+        <div className="py-4">
+          <ResultCard
+            score={finishData.result.score}
+            personalBest={personalBest ?? undefined}
+            isNewPersonalBest={finishData.isNewPersonalBest}
+            isSuccess={finishData.result.success}
+            trialsRemaining={trialsRemaining}
+            onPlayAgain={handleStartGame}
+            onBackToGames={onBackToGames}
+          />
+        </div>
+      )}
+
+      {/* Bottom Footer Info */}
+      <div className="mt-3 text-center space-y-1">
+        <button
+          onClick={handleResetFreePlays}
+          className="text-[10px] text-purple-400/80 hover:text-amber-300 underline transition-colors"
+        >
+          Reset Demo Free Plays
+        </button>
+        <div className="text-[10px] text-purple-400/60">Demo build</div>
+      </div>
+    </GameStage>
   );
 }

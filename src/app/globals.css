@@ -322,8 +322,28 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .ship-lane-glide {
-  transition: left 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.15), transform 0.19s cubic-bezier(0.2, 0.9, 0.3, 1.15);
-  will-change: left, transform;
+  transition: transform 140ms ease-out;
+  will-change: transform;
+}
+
+@keyframes ship-idle-hover {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.animate-ship-hover {
+  animation: ship-idle-hover 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ship-hover {
+    animation: none;
+    transform: none;
+  }
 }
 
 @keyframes ship-flame-flicker {

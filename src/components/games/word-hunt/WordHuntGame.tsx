@@ -19,6 +19,7 @@ import {
   WordHuntLevel,
 } from '@/lib/api';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { ScreenShake } from '@/components/effects/ScreenShake';
 import { WordHuntAudioSynthesizer } from './WordHuntAudio';
 import {
   getSnappedLine,
@@ -730,46 +731,48 @@ export function WordHuntGame({ onBackToGames }: WordHuntGameProps) {
           </div>
 
           {/* 10x10 Interactive Letter Grid Arena */}
-          <div
-            ref={gridRef}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            className={`w-full max-w-[344px] mx-auto aspect-square bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border-2 ${
-              isErrorBuzzing
-                ? 'border-rose-400 animate-shake'
-                : 'border-purple-600/60'
-            } rounded-2xl p-1.5 shadow-2xl relative select-none touch-none`}
-            style={{ touchAction: 'none' }}
-          >
-            <div className="w-full h-full grid grid-rows-10 gap-1">
-              {engineState.puzzle.grid.map((row, r) => (
-                <div key={`row-${r}`} className="grid grid-cols-10 gap-1">
-                  {row.map((letter, c) => {
-                    const isSelected = isCellInSelectedLine(r, c);
-                    const isFound = isCellInFoundWord(r, c);
+          <ScreenShake active={isErrorBuzzing} intensity="subtle" className="w-full max-w-[344px] mx-auto">
+            <div
+              ref={gridRef}
+              onPointerDown={handlePointerDown}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              className={`w-full aspect-square bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border-2 ${
+                isErrorBuzzing
+                  ? 'border-rose-400'
+                  : 'border-purple-600/60'
+              } rounded-2xl p-1.5 shadow-2xl relative select-none touch-none`}
+              style={{ touchAction: 'none' }}
+            >
+              <div className="w-full h-full grid grid-rows-10 gap-1">
+                {engineState.puzzle.grid.map((row, r) => (
+                  <div key={`row-${r}`} className="grid grid-cols-10 gap-1">
+                    {row.map((letter, c) => {
+                      const isSelected = isCellInSelectedLine(r, c);
+                      const isFound = isCellInFoundWord(r, c);
 
-                    return (
-                      <div
-                        key={`cell-${r}-${c}`}
-                        data-r={r}
-                        data-c={c}
-                        className={`w-full h-full rounded-md font-black flex items-center justify-center text-xs sm:text-sm select-none transition-all ${
-                          isSelected
-                            ? 'bg-yellow-400 text-purple-950 font-black shadow-lg shadow-yellow-400/50 scale-105 z-10'
-                            : isFound
-                            ? 'bg-yellow-500/25 border border-yellow-400/70 text-yellow-300 font-black shadow-[0_0_8px_rgba(250,204,21,0.3)]'
-                            : 'bg-purple-900/40 border border-purple-700/40 text-white hover:bg-purple-800/50'
-                        }`}
-                      >
-                        {letter}
-                      </div>
-                    );
-                  })}
-                </div>
-              ))}
+                      return (
+                        <div
+                          key={`cell-${r}-${c}`}
+                          data-r={r}
+                          data-c={c}
+                          className={`w-full h-full rounded-md font-black flex items-center justify-center text-xs sm:text-sm select-none transition-all ${
+                            isSelected
+                              ? 'bg-yellow-400 text-purple-950 font-black shadow-lg shadow-yellow-400/50 scale-105 z-10'
+                              : isFound
+                              ? 'bg-yellow-500/25 border border-yellow-400/70 text-yellow-300 font-black shadow-[0_0_8px_rgba(250,204,21,0.3)]'
+                              : 'bg-purple-900/40 border border-purple-700/40 text-white hover:bg-purple-800/50'
+                          }`}
+                        >
+                          {letter}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          </ScreenShake>
 
           {/* Bottom Actions: Quit Modal trigger & Smoke test helper */}
           <div className="flex items-center justify-between text-xs px-2 pt-1">

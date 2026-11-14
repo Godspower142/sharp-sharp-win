@@ -3,6 +3,8 @@ import { createMulberry32, hashStringToSeed } from '../common/prng';
 import { GEM_MATCH_DEFAULTS, RULES_VERSION } from './config';
 import {
   CascadeStep,
+  CascadeTraceStep,
+  FallItem,
   GemMatchAction,
   GemMatchConfig,
   GemMatchState,
@@ -11,6 +13,9 @@ import {
   GridPos,
   MatchGroup,
   MoveResolution,
+  MoveTrace,
+  RefillItem,
+  RemovalItem,
 } from './types';
 
 export * from './types';
@@ -275,71 +280,38 @@ export class GemMatchEngine
     const newMovesUsed = state.movesUsed + 1;
     const newMovesRemaining = state.movesRemaining - 1;
 
-    // PRNG continuation for deterministic refill
-    // Derive refill seed from original seed + move index
-    const refillSeedInt = hashStringToSeed(
-      `${state.config.seed}_refill_move_${newMovesUsed}`
+    // Use pure traceMove to resolve cascades deterministically
+    const trace = traceMove(
+      state.grid,
+      from,
+      to,
+      state.config.seed,
+      newMovesUsed,
+      state.config
     );
-    const prng = createMulberry32(refillSeedInt);
 
-    // Cascades loop
-    const cascades: CascadeStep[] = [];
-    let movePoints = 0;
-    let currentMatches = initialMatches;
-
-    while (currentMatches.length > 0) {
-      // 1. Calculate points for this cascade step
-      let cascadePoints = 0;
-      const cellsToClear = new Set<string>();
-
-      for (const match of currentMatches) {
-        // 10 pts per gem
-        let groupPoints = match.cells.length * state.config.pointsPerGem;
-        // +50 for groups of 4+
-        if (match.cells.length >= 4) {
-          groupPoints += state.config.bonusForGroupOfFourPlus;
-        }
-        cascadePoints += groupPoints;
-
-        for (const cell of match.cells) {
-          cellsToClear.add(`${cell.r},${cell.c}`);
-        }
-      }
-
-      cascades.push({
-        matches: currentMatches,
-        pointsEarned: cascadePoints,
-      });
-      movePoints += cascadePoints;
-
-      // 2. Clear matched gems (mark as empty '')
-      for (const key of cellsToClear) {
-        const [r, c] = key.split(',').map(Number);
-        (grid[r] as unknown as (string | null)[])[c] = null;
-      }
-
-      // 3. Drop gems down (gravity) and refill from top
-      for (let c = 0; c < state.config.gridCols; c++) {
-        let writeRow = state.config.gridRows - 1;
-        for (let r = state.config.gridRows - 1; r >= 0; r--) {
-          if (grid[r][c] !== null) {
-            if (writeRow !== r) {
-              grid[writeRow][c] = grid[r][c];
-              (grid[r] as unknown as (string | null)[])[c] = null;
-            }
-            writeRow--;
-          }
-        }
-        // Refill null cells at the top using deterministic PRNG
-        for (let r = writeRow; r >= 0; r--) {
-          const randomIndex = Math.floor(prng() * GEM_TYPES.length);
-          grid[r][c] = GEM_TYPES[randomIndex];
-        }
-      }
-
-      // 4. Check for cascade matches
-      currentMatches = this.findMatches(grid);
+    if (!trace.isValid) {
+      const failedResolution: MoveResolution = {
+        moveIndex: state.movesUsed,
+        from,
+        to,
+        isValid: false,
+        cascades: [],
+        pointsEarned: 0,
+        movesRemaining: state.movesRemaining,
+      };
+      return {
+        ...state,
+        history: [...state.history, failedResolution],
+      };
     }
+
+    const cascades: CascadeStep[] = trace.steps.map((step) => ({
+      matches: step.matches,
+      pointsEarned: step.pointsEarned,
+    }));
+    const movePoints = trace.totalPoints;
+    const updatedGrid = trace.finalGrid;
 
     let updatedScore = state.score + movePoints;
     let isTargetReached = state.isTargetReached;
@@ -378,7 +350,7 @@ export class GemMatchEngine
 
     return {
       ...state,
-      grid,
+      grid: updatedGrid,
       movesUsed: newMovesUsed,
       movesRemaining: newMovesRemaining,
       score: updatedScore,
@@ -435,4 +407,187 @@ export class GemMatchEngine
 }
 
 export const gemMatchEngine = new GemMatchEngine();
+
+/**
+ * Pure function returning ordered event trace for an individual swap move:
+ * - Validity check
+ * - Matched cell groups & gem types
+ * - Removals
+ * - Gravity fall offsets
+ * - Top-refill drops
+ * - Cascade steps and score per step
+ *
+ * Guarantees 100% deterministic parity with GemMatchEngine.reduce.
+ */
+export function traceMove(
+  grid: GemType[][],
+  from: GridPos,
+  to: GridPos,
+  seed: string,
+  moveIndex: number,
+  config?: Partial<GemMatchConfig>
+): MoveTrace {
+  const rows = config?.gridRows ?? GEM_MATCH_DEFAULTS.gridRows;
+  const cols = config?.gridCols ?? GEM_MATCH_DEFAULTS.gridCols;
+  const pointsPerGem = config?.pointsPerGem ?? GEM_MATCH_DEFAULTS.pointsPerGem;
+  const bonusForGroupOfFourPlus =
+    config?.bonusForGroupOfFourPlus ?? GEM_MATCH_DEFAULTS.bonusForGroupOfFourPlus;
+
+  // Validate bounds
+  if (
+    from.r < 0 ||
+    from.r >= rows ||
+    from.c < 0 ||
+    from.c >= cols ||
+    to.r < 0 ||
+    to.r >= rows ||
+    to.c < 0 ||
+    to.c >= cols
+  ) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+    };
+  }
+
+  // Validate adjacency (Manhattan distance === 1)
+  const dist = Math.abs(from.r - to.r) + Math.abs(from.c - to.c);
+  if (dist !== 1) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+    };
+  }
+
+  // Perform hypothetical swap
+  const workingGrid: GemType[][] = grid.map((r) => [...r]);
+  const temp = workingGrid[from.r][from.c];
+  workingGrid[from.r][from.c] = workingGrid[to.r][to.c];
+  workingGrid[to.r][to.c] = temp;
+
+  // Check if initial swap creates match
+  const initialMatches = gemMatchEngine.findMatches(workingGrid);
+  if (initialMatches.length === 0) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+    };
+  }
+
+  // PRNG continuation for deterministic refill
+  const refillSeedInt = hashStringToSeed(
+    `${seed}_refill_move_${moveIndex}`
+  );
+  const prng = createMulberry32(refillSeedInt);
+
+  const steps: CascadeTraceStep[] = [];
+  let totalMovePoints = 0;
+  let currentMatches = initialMatches;
+  let stepNumber = 1;
+
+  while (currentMatches.length > 0) {
+    let cascadePoints = 0;
+    const cellsToClear = new Set<string>();
+    const cellGroupSizes = new Map<string, number>();
+
+    for (const match of currentMatches) {
+      let groupPoints = match.cells.length * pointsPerGem;
+      if (match.cells.length >= 4) {
+        groupPoints += bonusForGroupOfFourPlus;
+      }
+      cascadePoints += groupPoints;
+
+      for (const cell of match.cells) {
+        const key = `${cell.r},${cell.c}`;
+        cellsToClear.add(key);
+        const cur = cellGroupSizes.get(key) ?? 0;
+        if (match.cells.length > cur) {
+          cellGroupSizes.set(key, match.cells.length);
+        }
+      }
+    }
+
+    totalMovePoints += cascadePoints;
+
+    // Ordered removals
+    const removals: RemovalItem[] = [];
+    for (const key of cellsToClear) {
+      const [r, c] = key.split(',').map(Number);
+      removals.push({
+        pos: { r, c },
+        gemType: workingGrid[r][c],
+        groupSize: cellGroupSizes.get(key) ?? 3,
+      });
+      (workingGrid[r] as unknown as (string | null)[])[c] = null;
+    }
+
+    // Gravity falls and refills
+    const falls: FallItem[] = [];
+    const refills: RefillItem[] = [];
+
+    for (let c = 0; c < cols; c++) {
+      let writeRow = rows - 1;
+      for (let r = rows - 1; r >= 0; r--) {
+        if (workingGrid[r][c] !== null) {
+          if (writeRow !== r) {
+            falls.push({
+              from: { r, c },
+              to: { r: writeRow, c },
+              gemType: workingGrid[r][c],
+            });
+            workingGrid[writeRow][c] = workingGrid[r][c];
+            (workingGrid[r] as unknown as (string | null)[])[c] = null;
+          }
+          writeRow--;
+        }
+      }
+
+      // Refill null cells at the top using deterministic PRNG
+      for (let r = writeRow; r >= 0; r--) {
+        const randomIndex = Math.floor(prng() * GEM_TYPES.length);
+        const newGem = GEM_TYPES[randomIndex];
+        workingGrid[r][c] = newGem;
+        refills.push({
+          to: { r, c },
+          gemType: newGem,
+          fromRow: r - (writeRow + 1),
+        });
+      }
+    }
+
+    steps.push({
+      step: stepNumber,
+      matches: currentMatches,
+      removals,
+      falls,
+      refills,
+      pointsEarned: cascadePoints,
+      gridAfterStep: workingGrid.map((r) => [...r]),
+    });
+
+    stepNumber++;
+    currentMatches = gemMatchEngine.findMatches(workingGrid);
+  }
+
+  return {
+    isValid: true,
+    from,
+    to,
+    steps,
+    finalGrid: workingGrid.map((r) => [...r]),
+    totalPoints: totalMovePoints,
+  };
+}
 

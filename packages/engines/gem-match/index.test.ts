@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GemMatchEngine, gemMatchEngine } from './index';
+import { GemMatchEngine, gemMatchEngine, traceMove, GemType } from './index';
 
 describe('GemMatchEngine Unit Tests', () => {
   it('generates identical initial grid deterministically from the same seed', () => {
@@ -164,5 +164,154 @@ describe('GemMatchEngine Unit Tests', () => {
     expect(state1.score).toBe(state2.score);
     expect(state1.movesRemaining).toBe(state2.movesRemaining);
     expect(state1.grid).toEqual(state2.grid);
+  });
+
+  // ── Exact PRD & User Scoring Cases ──────────────────────────────────────────
+  describe('Specific Scoring Cases', () => {
+    it('awards exactly 30 points for an isolated 3-gem match', () => {
+      const engine = new GemMatchEngine();
+      const config = engine.createConfig('seed-exact-3');
+      const state = engine.init(config);
+
+      // Create a grid with exactly one 3-gem match and no cascading matches
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          state.grid[r][c] = ((r + c) % 2 === 0 ? 'ruby' : 'sapphire') as GemType;
+        }
+      }
+      state.grid[0][0] = 'emerald';
+      state.grid[0][1] = 'emerald';
+      state.grid[0][2] = 'amethyst';
+      state.grid[1][2] = 'emerald'; // swap (0,2) and (1,2) creates 3 emeralds
+
+      const next = engine.reduce(state, {
+        type: 'SWAP',
+        from: { r: 0, c: 2 },
+        to: { r: 1, c: 2 },
+        t: 1000,
+      });
+
+      // 3 gems * 10 = 30 points on first cascade step
+      expect(next.history[0].cascades[0].pointsEarned).toBe(30);
+    });
+
+    it('awards exactly 90 points for an isolated 4-gem match (40 + 50 bonus)', () => {
+      const engine = new GemMatchEngine();
+      const config = engine.createConfig('seed-exact-4');
+      const state = engine.init(config);
+
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          state.grid[r][c] = ((r + c) % 2 === 0 ? 'ruby' : 'sapphire') as GemType;
+        }
+      }
+      state.grid[0][0] = 'topaz';
+      state.grid[0][1] = 'topaz';
+      state.grid[0][2] = 'topaz';
+      state.grid[0][3] = 'diamond';
+      state.grid[1][3] = 'topaz'; // swap (0,3) and (1,3) creates 4 topaz
+
+      const next = engine.reduce(state, {
+        type: 'SWAP',
+        from: { r: 0, c: 3 },
+        to: { r: 1, c: 3 },
+        t: 1000,
+      });
+
+      // 4 gems * 10 + 50 = 90 points on first cascade step
+      expect(next.history[0].cascades[0].pointsEarned).toBe(90);
+    });
+
+    it('awards exactly +50 for 5 unused moves once the 700-point target is met', () => {
+      const engine = new GemMatchEngine();
+      const config = engine.createConfig('seed-target-5-unused');
+      const state = engine.init(config);
+
+      state.score = 700;
+      state.isTargetReached = true;
+      state.targetReachedAtMove = 25;
+      state.movesUsed = 25;
+      state.movesRemaining = 5;
+
+      const finished = engine.finishEarly(state);
+      // 5 unused moves * 10 pts/move = +50 pts bonus -> total 750
+      expect(finished.score).toBe(750);
+      expect(finished.unusedMoveBonusAwarded).toBe(true);
+      expect(finished.isComplete).toBe(true);
+    });
+  });
+
+  // ── 500 Seeded Moves Parity Test ───────────────────────────────────────────
+  it('event trace: traceMove final board and total points exactly equal engine.reduce over 500 seeded moves', () => {
+    const engine = new GemMatchEngine();
+    let verifiedMoveCount = 0;
+    let seedCounter = 1;
+
+    while (verifiedMoveCount < 500) {
+      const seed = `gem-parity-seed-${seedCounter++}`;
+      const config = engine.createConfig(seed);
+      let state = engine.init(config);
+
+      // Try moves on this board until complete or exhausted
+      while (!state.isComplete && state.movesRemaining > 0 && verifiedMoveCount < 500) {
+        // Find a valid move
+        let move: { from: { r: number; c: number }; to: { r: number; c: number } } | null = null;
+        for (let r = 0; r < 7 && !move; r++) {
+          for (let c = 0; c < 7 && !move; c++) {
+            if (c + 1 < 7) {
+              const testGrid = state.grid.map((row) => [...row]);
+              const temp = testGrid[r][c];
+              testGrid[r][c] = testGrid[r][c + 1];
+              testGrid[r][c + 1] = temp;
+              if (engine.findMatches(testGrid).length > 0) {
+                move = { from: { r, c }, to: { r, c: c + 1 } };
+              }
+            }
+            if (!move && r + 1 < 7) {
+              const testGrid = state.grid.map((row) => [...row]);
+              const temp = testGrid[r][c];
+              testGrid[r][c] = testGrid[r + 1][c];
+              testGrid[r + 1][c] = temp;
+              if (engine.findMatches(testGrid).length > 0) {
+                move = { from: { r, c }, to: { r: r + 1, c } };
+              }
+            }
+          }
+        }
+
+        if (!move) break; // Deadlock or no moves on this board, roll next seed
+
+        // 1. Engine reduction
+        const nextState = engine.reduce(state, {
+          type: 'SWAP',
+          from: move.from,
+          to: move.to,
+          t: 1000 + verifiedMoveCount,
+        });
+
+        // 2. Pure traceMove
+        const trace = traceMove(
+          state.grid,
+          move.from,
+          move.to,
+          state.config.seed,
+          state.movesUsed + 1,
+          state.config
+        );
+
+        expect(trace.isValid).toBe(true);
+        // Total points earned from this swap
+        const engineMovePoints = nextState.history[nextState.history.length - 1].pointsEarned;
+        expect(trace.totalPoints).toBe(engineMovePoints);
+
+        // Final board grid must be 100% identical cell-for-cell
+        expect(trace.finalGrid).toEqual(nextState.grid);
+
+        state = nextState;
+        verifiedMoveCount++;
+      }
+    }
+
+    expect(verifiedMoveCount).toBeGreaterThanOrEqual(500);
   });
 });

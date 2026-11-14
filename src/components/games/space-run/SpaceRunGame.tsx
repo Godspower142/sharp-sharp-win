@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { SpaceRunEngine } from '@engines/space-run';
+import { SpaceRunEngine, getApproachTimeAt, getSpeedMultiplierAt } from '@engines/space-run';
 import {
   CourseObstacle,
   CourseToken,
@@ -23,10 +23,11 @@ import {
   calculatePerspectiveScale,
   calculatePerspectiveY,
   calculatePerspectiveX,
+  getShipStyle,
   isNearMiss,
   calculateStarStretch,
+  mapKeyboardLaneChange,
   COURSE_DURATION_MS,
-  TRAVEL_TIME_MS,
 } from './space-run-math';
 import {
   ShipGraphic,
@@ -36,12 +37,16 @@ import {
   HorizonBackdrop,
 } from './SpaceRunArtwork';
 import { spaceAudio } from './SpaceRunAudio';
+import { soundManager } from '@/lib/audio/SoundManager';
 
 interface SpaceRunGameProps {
   onBackToGames?: () => void;
 }
 
 const engine = new SpaceRunEngine();
+
+// LocalStorage key for first-play hint
+const HINT_SEEN_KEY = 'ssw_space_run_hint_seen';
 
 export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   // Game lifecycle
@@ -58,8 +63,10 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
   const [showConfirmQuit, setShowConfirmQuit] = useState<boolean>(false);
+  const [showHint, setShowHint] = useState<boolean>(false);
 
   // Render & Animation states
   const [currentLane, setCurrentLane] = useState<LaneIndex>(1);
@@ -70,11 +77,16 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
     { token: CourseToken; progress: number }[]
   >([]);
   const [nearMissActive, setNearMissActive] = useState<boolean>(false);
+  const [speedUpActive, setSpeedUpActive] = useState<boolean>(false);
+  const [runwayScrollOffset, setRunwayScrollOffset] = useState<number>(0);
   const [floatingPointDeltas, setFloatingPointDeltas] = useState<
     { id: string; text: string; x: number; y: number }[]
   >([]);
   const [scoreTickPulse, setScoreTickPulse] = useState<boolean>(false);
   const [screenFlash, setScreenFlash] = useState<boolean>(false);
+
+  // Detect touch device for hint
+  const isTouchDevice = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 
   // Refs for high-frequency game loop
   const startTimeRef = useRef<number>(0);
@@ -84,10 +96,14 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   const actionsRef = useRef<SpaceRunAction[]>([]);
   const seedRef = useRef<string>('');
   const engineStateRef = useRef<SpaceRunState | null>(null);
-  const soundEnabledRef = useRef<boolean>(false);
+  const sfxEnabledRef = useRef<boolean>(false);
+  const musicEnabledRef = useRef<boolean>(false);
   const lastSecondTickedRef = useRef<number>(0);
   const triggeredNearMissesRef = useRef<Set<number>>(new Set());
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
+  const triggeredSpeedUpsRef = useRef<Set<number>>(new Set());
+  const lastLoopTimeRef = useRef<number>(0);
+  const runwayScrollAccumRef = useRef<number>(0);
+  const pointerStartRef = useRef<{ x: number; y: number; id: number } | null>(null);
 
   useEffect(() => {
     currentLaneRef.current = currentLane;
@@ -106,8 +122,12 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   }, [engineState]);
 
   useEffect(() => {
-    soundEnabledRef.current = soundEnabled;
-  }, [soundEnabled]);
+    sfxEnabledRef.current = sfxEnabled;
+  }, [sfxEnabled]);
+
+  useEffect(() => {
+    musicEnabledRef.current = musicEnabled;
+  }, [musicEnabled]);
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -127,7 +147,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   useEffect(() => {
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
-      spaceAudio.stopEngineHum();
+      spaceAudio.stopAll();
     };
   }, []);
 
@@ -139,7 +159,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
         cancelAnimationFrame(animFrameRef.current);
         animFrameRef.current = null;
       }
-      spaceAudio.stopEngineHum();
+      spaceAudio.stopAll();
 
       try {
         const finishRes = await finishDemoSession('space-run', currentSeed, finalActions);
@@ -147,6 +167,8 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
         setGameState('finished');
         setTrialsRemaining(finishRes.trialsRemaining);
         setPersonalBest(finishRes.personalBest);
+        // Mark hint as seen after completing first round
+        try { localStorage.setItem(HINT_SEEN_KEY, '1'); } catch { /* private browsing */ }
       } catch (err) {
         console.error('Failed to submit space-run demo:', err);
       }
@@ -197,65 +219,108 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
       if (nextState.crashed) {
         setGameState('crashing');
         setScreenFlash(true);
-        spaceAudio.playCrash(soundEnabledRef.current);
+        spaceAudio.playCollision(sfxEnabledRef.current);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([80, 50, 100]);
         }
         setTimeout(() => {
           submitFinish(updatedActions, seedRef.current);
         }, 1100);
+      } else {
+        spaceAudio.playLaneShift(newLane, sfxEnabledRef.current);
       }
     },
     [gameState, submitFinish]
   );
 
-  // Keyboard navigation (Arrow keys / A & D) with preventDefault to stop page-scroll
+  // Keyboard navigation: Arrow / A / D (auto-repeat ignored), P / Escape = quit confirm
   useEffect(() => {
     if (gameState !== 'playing') return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
+      // Prevent browser default scrolling from vertical/space navigation keys during gameplay
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'Up' ||
+        e.key === 'Down' ||
+        e.code === 'ArrowUp' ||
+        e.code === 'ArrowDown' ||
+        e.code === 'KeyW' ||
+        e.code === 'KeyS' ||
+        e.key === 'w' ||
+        e.key === 'W' ||
+        e.key === 's' ||
+        e.key === 'S' ||
+        e.key === ' ' ||
+        e.code === 'Space' ||
+        e.key === 'PageUp' ||
+        e.key === 'PageDown'
+      ) {
         e.preventDefault();
-        const target = Math.max(0, currentLaneRef.current - 1) as LaneIndex;
-        moveToLane(target);
-      } else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') {
+        return;
+      }
+
+      // Robust key detection supporting e.code and e.key across layouts and browser quirks
+      const keyToTest =
+        e.code === 'KeyA' || e.code === 'ArrowLeft'
+          ? e.code === 'KeyA' ? 'a' : 'ArrowLeft'
+          : e.code === 'KeyD' || e.code === 'ArrowRight'
+          ? e.code === 'KeyD' ? 'd' : 'ArrowRight'
+          : e.key;
+
+      const newLane = mapKeyboardLaneChange(keyToTest, currentLaneRef.current, e.repeat);
+      if (newLane !== null) {
         e.preventDefault();
-        const target = Math.min(2, currentLaneRef.current + 1) as LaneIndex;
-        moveToLane(target);
+        moveToLane(newLane);
+        return;
+      }
+      if (
+        !e.repeat &&
+        (e.key === 'p' || e.key === 'P' || e.key === 'Escape' || e.code === 'KeyP' || e.code === 'Escape')
+      ) {
+        e.preventDefault();
+        setShowConfirmQuit(true);
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [gameState, moveToLane]);
 
-  // Touch swipe & tap controls
-  const handleTouchStart = (e: React.TouchEvent) => {
+  // Touch / pointer controls: tap left half / right half + swipe ≥ 24px
+  // Immediate response on pointerdown (no waiting for release). Primary pointer only.
+  const handlePlayfieldPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (gameState !== 'playing') return;
-    const touch = e.touches[0];
-    touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    if (gameState !== 'playing' || !touchStartRef.current) return;
-    const touch = e.changedTouches[0];
-    const dx = touch.clientX - touchStartRef.current.x;
-    const dy = touch.clientY - touchStartRef.current.y;
-    touchStartRef.current = null;
-
-    // Horizontal swipe threshold: 25px
-    if (Math.abs(dx) > 25 && Math.abs(dx) > Math.abs(dy)) {
-      if (dx < 0) {
-        // Swipe Left
-        const target = Math.max(0, currentLaneRef.current - 1) as LaneIndex;
-        moveToLane(target);
-      } else {
-        // Swipe Right
-        const target = Math.min(2, currentLaneRef.current + 1) as LaneIndex;
-        moveToLane(target);
-      }
+    if (!e.isPrimary) return;
+    pointerStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    // Immediate tap: decide by X half of playfield
+    const rect = e.currentTarget.getBoundingClientRect();
+    const relX = (e.clientX - rect.left) / rect.width;
+    if (relX < 0.5) {
+      moveToLane(Math.max(0, currentLaneRef.current - 1) as LaneIndex);
+    } else {
+      moveToLane(Math.min(2, currentLaneRef.current + 1) as LaneIndex);
     }
-  };
+  }, [gameState, moveToLane]);
+
+  const handlePlayfieldPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (gameState !== 'playing' || !pointerStartRef.current) return;
+    if (!e.isPrimary) return;
+    const dx = e.clientX - pointerStartRef.current.x;
+    if (Math.abs(dx) >= 24) {
+      if (dx < 0) {
+        moveToLane(Math.max(0, currentLaneRef.current - 1) as LaneIndex);
+      } else {
+        moveToLane(Math.min(2, currentLaneRef.current + 1) as LaneIndex);
+      }
+      pointerStartRef.current = null;
+    }
+  }, [gameState, moveToLane]);
+
+  const handlePlayfieldPointerUp = useCallback(() => {
+    pointerStartRef.current = null;
+  }, []);
 
   // Main 60 fps Game Loop
   useEffect(() => {
@@ -274,20 +339,47 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
       const currentSec = Math.floor(elapsed / 1000);
       if (currentSec > lastSecondTickedRef.current && currentSec <= 60) {
         lastSecondTickedRef.current = currentSec;
-        spaceAudio.playSecondTick(soundEnabledRef.current);
+        spaceAudio.playSecondTick(sfxEnabledRef.current);
         setScoreTickPulse(true);
         setTimeout(() => setScoreTickPulse(false), 280);
       }
 
-      // Update engine audio frequency ramp
-      spaceAudio.updateEngineHum(elapsed / COURSE_DURATION_MS, soundEnabledRef.current);
+      // Update engine loop audio (pitch/hiss/panning with elapsed seconds)
+      spaceAudio.updateEngineLoop(elapsed / 1000, currentLaneRef.current, sfxEnabledRef.current);
+      spaceAudio.updateMusicTempo(elapsed / 1000);
+
+      // Speed-Up pulse & whoosh at 10s, 25s, 40s phase boundaries
+      if (elapsed >= 10000 && !triggeredSpeedUpsRef.current.has(10)) {
+        triggeredSpeedUpsRef.current.add(10);
+        setSpeedUpActive(true);
+        spaceAudio.playSpeedUpWhoosh(sfxEnabledRef.current);
+        setTimeout(() => setSpeedUpActive(false), 600);
+      } else if (elapsed >= 25000 && !triggeredSpeedUpsRef.current.has(25)) {
+        triggeredSpeedUpsRef.current.add(25);
+        setSpeedUpActive(true);
+        spaceAudio.playSpeedUpWhoosh(sfxEnabledRef.current);
+        setTimeout(() => setSpeedUpActive(false), 600);
+      } else if (elapsed >= 40000 && !triggeredSpeedUpsRef.current.has(40)) {
+        triggeredSpeedUpsRef.current.add(40);
+        setSpeedUpActive(true);
+        spaceAudio.playSpeedUpWhoosh(sfxEnabledRef.current);
+        setTimeout(() => setSpeedUpActive(false), 600);
+      }
+
+      // Update runway line scroll position: accelerates with speed multiplier
+      const now = performance.now();
+      const dt = lastLoopTimeRef.current > 0 ? (now - lastLoopTimeRef.current) / 1000 : 0.016;
+      lastLoopTimeRef.current = now;
+      const speedMult = getSpeedMultiplierAt(elapsed);
+      runwayScrollAccumRef.current = (runwayScrollAccumRef.current + dt * 0.45 * speedMult) % 1;
+      setRunwayScrollOffset(runwayScrollAccumRef.current);
 
       // Check course completion (Full 60s win)
       if (elapsed >= COURSE_DURATION_MS) {
         const tickAction: SpaceRunAction = { type: 'TICK', t: COURSE_DURATION_MS };
         const updated = [...actionsRef.current, tickAction];
         setGameState('winning');
-        spaceAudio.playWin(soundEnabledRef.current);
+        spaceAudio.playWin(sfxEnabledRef.current);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([40, 40, 80]);
         }
@@ -309,7 +401,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
         const updated = [...actionsRef.current, tickAction];
         setGameState('crashing');
         setScreenFlash(true);
-        spaceAudio.playCrash(soundEnabledRef.current);
+        spaceAudio.playCollision(sfxEnabledRef.current);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate([80, 50, 100]);
         }
@@ -321,7 +413,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
 
       // Check newly collected tokens
       if (nextEngineState.tokensCollected > current.tokensCollected) {
-        spaceAudio.playToken(soundEnabledRef.current);
+        spaceAudio.playTokenPickup(sfxEnabledRef.current);
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
           navigator.vibrate(20);
         }
@@ -331,9 +423,10 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
       // Compute visible obstacles (progress 0.0 at horizon to 1.1 past player)
       const curObstacles: { obstacle: CourseObstacle; progress: number }[] = [];
       for (const obstacle of nextEngineState.config.obstacles) {
-        const delta = elapsed - (obstacle.timeMs - TRAVEL_TIME_MS);
-        if (delta >= 0 && delta <= TRAVEL_TIME_MS + 250) {
-          const progress = delta / TRAVEL_TIME_MS;
+        const approachMs = obstacle.approachTimeMs ?? getApproachTimeAt(obstacle.timeMs);
+        const delta = elapsed - (obstacle.timeMs - approachMs);
+        if (delta >= 0 && delta <= approachMs + 250) {
+          const progress = delta / approachMs;
           curObstacles.push({ obstacle, progress });
 
           // Near-miss check
@@ -343,7 +436,11 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
           ) {
             triggeredNearMissesRef.current.add(obstacle.id);
             setNearMissActive(true);
-            spaceAudio.playNearMiss(soundEnabledRef.current);
+            if (obstacle.type === 'asteroid') {
+              spaceAudio.playAsteroidRumble((obstacle.lanes[0] ?? 1) as LaneIndex, sfxEnabledRef.current);
+            } else {
+              spaceAudio.playNearMiss((obstacle.lanes[0] ?? 1) as LaneIndex, sfxEnabledRef.current);
+            }
             setTimeout(() => setNearMissActive(false), 240);
           }
         }
@@ -354,9 +451,10 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
       const curTokens: { token: CourseToken; progress: number }[] = [];
       for (const token of nextEngineState.config.tokens) {
         if (nextEngineState.collectedTokenIds.includes(token.id)) continue;
-        const delta = elapsed - (token.timeMs - TRAVEL_TIME_MS);
-        if (delta >= 0 && delta <= TRAVEL_TIME_MS + 200) {
-          const progress = delta / TRAVEL_TIME_MS;
+        const approachMs = token.approachTimeMs ?? getApproachTimeAt(token.timeMs);
+        const delta = elapsed - (token.timeMs - approachMs);
+        if (delta >= 0 && delta <= approachMs + 200) {
+          const progress = delta / approachMs;
           curTokens.push({ token, progress });
         }
       }
@@ -375,26 +473,33 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
 
   // Initiate countdown then play
   const startCountdown = (initialSessionSeed: string, initialConfig: ReturnType<typeof engine.createConfig>) => {
+    // Show first-play hint if not seen before
+    const hintSeen = typeof localStorage !== 'undefined' && localStorage.getItem(HINT_SEEN_KEY);
+    if (!hintSeen) setShowHint(true);
+
     setGameState('countdown');
     setCountdownValue(3);
-    spaceAudio.playCountdown(false, soundEnabledRef.current);
+    spaceAudio.playCountdownTick(sfxEnabledRef.current);
 
     setTimeout(() => {
       setCountdownValue(2);
-      spaceAudio.playCountdown(false, soundEnabledRef.current);
+      spaceAudio.playCountdownTick(sfxEnabledRef.current);
 
       setTimeout(() => {
         setCountdownValue(1);
-        spaceAudio.playCountdown(false, soundEnabledRef.current);
+        spaceAudio.playCountdownTick(sfxEnabledRef.current);
 
         setTimeout(() => {
           setCountdownValue('GO!');
-          spaceAudio.playCountdown(true, soundEnabledRef.current);
+          spaceAudio.playCountdownGo(sfxEnabledRef.current);
+          setShowHint(false);
 
           setTimeout(() => {
             const initialEngineState = engine.init(initialConfig);
             setEngineState(initialEngineState);
+            engineStateRef.current = initialEngineState;
             setActions([]);
+            actionsRef.current = [];
             setCurrentLane(1);
             currentLaneRef.current = 1;
             setVisibleObstacles([]);
@@ -406,10 +511,19 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
             isFinishedRef.current = false;
             lastSecondTickedRef.current = 0;
             triggeredNearMissesRef.current.clear();
+            triggeredSpeedUpsRef.current.clear();
+            runwayScrollAccumRef.current = 0;
+            lastLoopTimeRef.current = performance.now();
+            setSpeedUpActive(false);
+            setRunwayScrollOffset(0);
 
             startTimeRef.current = Date.now();
             setGameState('playing');
-            spaceAudio.startEngineHum(soundEnabledRef.current);
+            if (typeof window !== 'undefined') {
+              window.focus();
+            }
+            void spaceAudio.startEngineLoop(sfxEnabledRef.current);
+            void spaceAudio.startMusic(musicEnabledRef.current);
           }, 400);
         }, 750);
       }, 750);
@@ -465,7 +579,10 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
   const starStretch = calculateStarStretch(elapsedMs);
 
   return (
-    <div className="w-full max-w-[360px] mx-auto px-2 py-2 flex flex-col justify-between min-h-[580px] select-none touch-manipulation">
+    <div
+      style={{ overscrollBehavior: 'none' }}
+      className="w-full max-w-[360px] mx-auto px-2 py-2 flex flex-col justify-between min-h-[580px] select-none touch-manipulation"
+    >
       {/* Paywall Sheet */}
       <PaywallSheet
         isOpen={showPaywall}
@@ -473,7 +590,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
         gameName="Space Run"
       />
 
-      {/* Top Bar: Separate Counters & Mute Toggle */}
+      {/* Top Bar: Counters + SFX & Music toggles */}
       <div className="flex items-center justify-between text-xs font-semibold py-1">
         <span className="bg-yellow-400/10 text-yellow-400 border border-yellow-400/30 px-2.5 py-0.5 rounded-full text-[11px]">
           Free plays: {trialsRemaining} left
@@ -495,20 +612,40 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
           </div>
         )}
 
-        {/* Audio Toggle */}
+        {/* SFX Toggle */}
         <button
           onClick={() => {
-            const next = !soundEnabled;
-            setSoundEnabled(next);
+            const next = !sfxEnabled;
+            setSfxEnabled(next);
+            sfxEnabledRef.current = next;
+            soundManager.setMuted(!next);
+            if (next) spaceAudio.playUiTap();
             if (gameState === 'playing') {
-              if (next) spaceAudio.startEngineHum(true);
-              else spaceAudio.stopEngineHum();
+              if (next) void spaceAudio.startEngineLoop(true);
+              else spaceAudio.stopEngineLoop(false);
             }
           }}
-          aria-label={soundEnabled ? 'Mute synthesized sound' : 'Enable sound'}
-          className="p-1 rounded-lg bg-purple-950/60 border border-purple-700/50 text-white hover:text-yellow-400 transition-colors"
+          aria-label={sfxEnabled ? 'Mute SFX' : 'Enable SFX'}
+          className="p-1 rounded-lg bg-purple-950/60 border border-purple-700/50 text-white hover:text-yellow-400 transition-colors ml-1"
         >
-          {soundEnabled ? '🔊' : '🔇'}
+          {sfxEnabled ? '🔊' : '🔇'}
+        </button>
+
+        {/* Music Toggle */}
+        <button
+          onClick={() => {
+            const next = !musicEnabled;
+            setMusicEnabled(next);
+            musicEnabledRef.current = next;
+            soundManager.setMusicMuted(!next);
+            if (next && gameState === 'playing') void spaceAudio.startMusic(true);
+            else spaceAudio.stopMusic(false);
+          }}
+          aria-label={musicEnabled ? 'Mute music' : 'Enable music'}
+          className="p-1 rounded-lg bg-purple-950/60 border border-purple-700/50 text-white hover:text-yellow-400 transition-colors ml-1"
+        >
+          {musicEnabled ? '🎵' : '🎵'}
+          <span className="text-[9px] ml-0.5">{musicEnabled ? 'ON' : 'OFF'}</span>
         </button>
       </div>
 
@@ -661,20 +798,12 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
 
           {/* 3D PERSPECTIVE RUNWAY ARENA */}
           <div
-            onPointerDown={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const relX = (e.clientX - rect.left) / rect.width;
-              if (relX < 0.38) {
-                moveToLane(0);
-              } else if (relX > 0.62) {
-                moveToLane(2);
-              } else {
-                moveToLane(1);
-              }
-            }}
-            onTouchStart={handleTouchStart}
-            onTouchEnd={handleTouchEnd}
-            className={`relative w-full h-[360px] bg-gradient-to-b from-[#180536] via-[#0E0320] to-[#05010C] rounded-2xl overflow-hidden border-2 border-indigo-700/60 shadow-2xl select-none cursor-pointer space-runway-container ${
+            onPointerDown={handlePlayfieldPointerDown}
+            onPointerMove={handlePlayfieldPointerMove}
+            onPointerUp={handlePlayfieldPointerUp}
+            onPointerCancel={handlePlayfieldPointerUp}
+            style={{ touchAction: 'none', overscrollBehavior: 'none', containerType: 'inline-size' }}
+            className={`relative w-full h-[440px] bg-gradient-to-b from-[#180536] via-[#0E0320] to-[#05010C] rounded-2xl overflow-hidden border-2 border-indigo-700/60 shadow-2xl select-none cursor-pointer space-runway-container ${
               gameState === 'crashing' ? 'animate-table-shake' : ''
             }`}
           >
@@ -707,7 +836,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
 
             {/* Glowing 3D Perspective Runway Grid Lines */}
             <div className="absolute inset-0 pointer-events-none">
-              <svg viewBox="0 0 400 360" className="w-full h-full preserve-3d">
+              <svg viewBox="0 0 400 440" className="w-full h-full preserve-3d">
                 <defs>
                   <linearGradient id="lane-glow-grad" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.1" />
@@ -716,22 +845,49 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
                   </linearGradient>
                 </defs>
 
-                {/* Left Outer Boundary (from horizon 50-28=22% to bottom 50-52=-2%) */}
-                <line x1="88" y1="80" x2="0" y2="360" stroke="url(#lane-glow-grad)" strokeWidth="1.5" />
+                {/* Left Outer Boundary */}
+                <line x1="88" y1="80" x2="0" y2="440" stroke="url(#lane-glow-grad)" strokeWidth="1.5" />
                 {/* Lane Divider 0-1 (Left/Center) */}
-                <line x1="144" y1="80" x2="80" y2="360" stroke="url(#lane-glow-grad)" strokeWidth="1.8" strokeDasharray="14 10" />
+                <line x1="144" y1="80" x2="80" y2="440" stroke="url(#lane-glow-grad)" strokeWidth="1.8" strokeDasharray="14 10" />
                 {/* Lane Divider 1-2 (Center/Right) */}
-                <line x1="256" y1="80" x2="320" y2="360" stroke="url(#lane-glow-grad)" strokeWidth="1.8" strokeDasharray="14 10" />
+                <line x1="256" y1="80" x2="320" y2="440" stroke="url(#lane-glow-grad)" strokeWidth="1.8" strokeDasharray="14 10" />
                 {/* Right Outer Boundary */}
-                <line x1="312" y1="80" x2="400" y2="360" stroke="url(#lane-glow-grad)" strokeWidth="1.5" />
+                <line x1="312" y1="80" x2="400" y2="440" stroke="url(#lane-glow-grad)" strokeWidth="1.5" />
 
-                {/* Horizontal Distance Grid Lines */}
-                <line x1="130" y1="120" x2="270" y2="120" stroke="#818CF8" strokeWidth="0.8" opacity="0.3" />
-                <line x1="110" y1="170" x2="290" y2="170" stroke="#818CF8" strokeWidth="1" opacity="0.4" />
-                <line x1="80" y1="230" x2="320" y2="230" stroke="#818CF8" strokeWidth="1.2" opacity="0.5" />
-                <line x1="40" y1="300" x2="360" y2="300" stroke="#C084FC" strokeWidth="1.5" opacity="0.7" />
+                {/* Dynamic Horizontal Distance Grid Lines scrolling faster with difficulty ramp */}
+                {[0, 0.25, 0.5, 0.75].map((offset, idx) => {
+                  const p = (runwayScrollOffset + offset) % 1;
+                  const y = 80 + (440 - 80) * Math.pow(p, 1.45);
+                  const curve = Math.pow(p, 1.4);
+                  const x1 = 88 - 88 * curve;
+                  const x2 = 312 + 88 * curve;
+                  const opacity = 0.2 + p * 0.55;
+                  const strokeWidth = 0.8 + p * 1.2;
+                  return (
+                    <line
+                      key={`grid-line-${idx}`}
+                      x1={x1}
+                      y1={y}
+                      x2={x2}
+                      y2={y}
+                      stroke={p > 0.6 ? '#C084FC' : '#818CF8'}
+                      strokeWidth={strokeWidth}
+                      opacity={opacity}
+                    />
+                  );
+                })}
               </svg>
             </div>
+
+            {/* Speed-Up 600ms Flash Banner on phase boundaries (10s, 25s, 40s) */}
+            {speedUpActive && (
+              <div className="absolute top-[36%] left-1/2 -translate-x-1/2 -translate-y-1/2 z-40 pointer-events-none animate-pulse">
+                <div className="px-3.5 py-1 rounded-full bg-yellow-400 text-purple-950 font-black text-xs uppercase tracking-widest shadow-[0_0_16px_rgba(250,204,21,0.9)] border border-white flex items-center gap-1">
+                  <span>⚡</span>
+                  <span>SPEED UP</span>
+                </div>
+              </div>
+            )}
 
             {/* VISIBLE OBSTACLES (Scaled & positioned via 3D perspective math) */}
             {visibleObstacles.map(({ obstacle, progress }) => {
@@ -813,24 +969,37 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
               </div>
             ))}
 
-            {/* PLAYER STARFIGHTER (Hardware-Accelerated GPU Glide with Bank Tilt) */}
+            {/* PLAYER STARFIGHTER — pure translateX slide, no rotate/tilt/skew */}
             <div
-              style={{
-                left: currentLane === 0 ? '14%' : currentLane === 1 ? '50%' : '86%',
-                top: '82%',
-                transform: `translate(-50%, -50%) rotate(${
-                  currentLane === 0 ? -14 : currentLane === 2 ? 14 : 0
-                }deg)`,
-              }}
-              className={`absolute pointer-events-none z-20 ship-lane-glide ${
+              style={getShipStyle(currentLane)}
+              className={`absolute pointer-events-none z-20 ${
                 gameState === 'winning' ? 'animate-victory-hyperdrive' : ''
               }`}
             >
-              <ShipGraphic
-                isBoosting={gameState === 'winning'}
-                isBroken={gameState === 'crashing'}
-              />
+              <div className="animate-ship-hover">
+                <ShipGraphic
+                  isBoosting={gameState === 'winning'}
+                  isBroken={gameState === 'crashing'}
+                />
+              </div>
             </div>
+
+            {/* First-play hint overlay during countdown */}
+            {showHint && (
+              <div className="absolute inset-0 flex flex-col items-end justify-end pb-24 px-4 pointer-events-none z-30">
+                <div className="bg-black/55 backdrop-blur-sm rounded-xl px-3 py-2 text-center animate-pulse">
+                  {isTouchDevice ? (
+                    <span className="text-xs text-white font-semibold">
+                      ◀ tap left &nbsp;|&nbsp; tap right ▶
+                    </span>
+                  ) : (
+                    <span className="text-xs text-white font-semibold">
+                      A / D &nbsp;or&nbsp; ← / → arrow keys
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Course Complete Banner on Win */}
             {gameState === 'winning' && (
@@ -845,71 +1014,8 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
             )}
           </div>
 
-          {/* TACTILE 3-LANE CONTROLS (At least 56px tall, simple SVG arrows, instant pointerdown) */}
-          <div className="grid grid-cols-3 gap-2">
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                moveToLane(0);
-              }}
-              aria-label="Steer Left"
-              className={`min-h-[56px] rounded-2xl font-black text-xs transition-all active:scale-95 border-2 flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer ${
-                currentLane === 0
-                  ? 'bg-yellow-400 text-purple-950 border-yellow-300 shadow-lg scale-102'
-                  : 'bg-purple-900/70 text-white border-purple-700/70 hover:bg-purple-800'
-              }`}
-            >
-              <svg viewBox="0 0 20 20" className="w-5 h-5 fill-current">
-                <path d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" />
-              </svg>
-              <span>Left</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                moveToLane(1);
-              }}
-              aria-label="Steer Center"
-              className={`min-h-[56px] rounded-2xl font-black text-xs transition-all active:scale-95 border-2 flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer ${
-                currentLane === 1
-                  ? 'bg-yellow-400 text-purple-950 border-yellow-300 shadow-lg scale-102'
-                  : 'bg-purple-900/70 text-white border-purple-700/70 hover:bg-purple-800'
-              }`}
-            >
-              <svg viewBox="0 0 20 20" className="w-4 h-4 fill-current">
-                <circle cx="10" cy="10" r="5" />
-              </svg>
-              <span>Center</span>
-            </button>
-
-            <button
-              type="button"
-              onPointerDown={(e) => {
-                e.preventDefault();
-                moveToLane(2);
-              }}
-              aria-label="Steer Right"
-              className={`min-h-[56px] rounded-2xl font-black text-xs transition-all active:scale-95 border-2 flex items-center justify-center gap-1.5 touch-manipulation cursor-pointer ${
-                currentLane === 2
-                  ? 'bg-yellow-400 text-purple-950 border-yellow-300 shadow-lg scale-102'
-                  : 'bg-purple-900/70 text-white border-purple-700/70 hover:bg-purple-800'
-              }`}
-            >
-              <span>Right</span>
-              <svg viewBox="0 0 20 20" className="w-5 h-5 fill-current">
-                <path d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" />
-              </svg>
-            </button>
-          </div>
-
-          {/* Secondary Actions: End Round with Confirmation */}
-          <div className="flex justify-between items-center text-xs px-1">
-            <span className="text-[10px] text-purple-300">
-              Tap sides, swipe or use A/D keys
-            </span>
+          {/* End Round button only — no on-screen lane buttons */}
+          <div className="flex justify-end items-center text-xs px-1">
             <button
               onClick={() => setShowConfirmQuit(true)}
               className="text-[11px] text-purple-400 hover:text-rose-400 underline underline-offset-2 transition-colors"

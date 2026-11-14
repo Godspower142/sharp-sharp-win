@@ -5,9 +5,14 @@ import {
   CANDY_TYPES,
   CandyType,
   CascadeStep,
+  CascadeTraceStep,
+  FallItem,
   GridPos,
   MatchGroup,
   MoveResolution,
+  MoveTrace,
+  RefillItem,
+  RemovalItem,
   SweetMatchAction,
   SweetMatchConfig,
   SweetMatchState,
@@ -176,40 +181,20 @@ export class SweetMatchEngine
       }
 
       const { from, to } = action;
+      const moveIndex = state.movesMade + 1;
+      const trace = traceMove(
+        state.grid,
+        from,
+        to,
+        state.config.seed,
+        moveIndex,
+        state.config
+      );
 
-      // Validate bounds
-      if (
-        from.r < 0 ||
-        from.r >= state.config.gridRows ||
-        from.c < 0 ||
-        from.c >= state.config.gridCols ||
-        to.r < 0 ||
-        to.r >= state.config.gridRows ||
-        to.c < 0 ||
-        to.c >= state.config.gridCols
-      ) {
-        return state;
-      }
-
-      // Validate adjacency (Manhattan distance === 1)
-      const dist = Math.abs(from.r - to.r) + Math.abs(from.c - to.c);
-      if (dist !== 1) {
-        return state;
-      }
-
-      // Execute hypothetical swap
-      const workingGrid = this.cloneGrid(state.grid);
-      const temp = workingGrid[from.r][from.c];
-      workingGrid[from.r][from.c] = workingGrid[to.r][to.c];
-      workingGrid[to.r][to.c] = temp;
-
-      // Check if initial swap creates match
-      const initialMatches = this.findMatches(workingGrid);
-
-      if (initialMatches.length === 0) {
+      if (!trace.isValid) {
         // Invalid move: record failed attempt in history without changing grid or score
         const failedResolution: MoveResolution = {
-          moveIndex: state.movesMade + 1,
+          moveIndex,
           from,
           to,
           isValid: false,
@@ -225,66 +210,11 @@ export class SweetMatchEngine
         };
       }
 
-      // Valid move! Resolve cascades deterministically
-      const moveIndex = state.movesMade + 1;
-      const cascades: CascadeStep[] = [];
-      let totalMovePoints = 0;
-      let currentMatches = initialMatches;
-      let cascadeIndex = 0;
-
-      while (currentMatches.length > 0) {
-        // Count total unique cells cleared in this cascade step
-        const clearedCells = new Set<string>();
-        let stepPoints = 0;
-
-        for (const match of currentMatches) {
-          for (const cell of match.cells) {
-            clearedCells.add(`${cell.r},${cell.c}`);
-          }
-          // +20 bonus for groups of 4 or more candies
-          if (match.cells.length >= 4) {
-            stepPoints += state.config.bonusForGroupOfFourPlus;
-          }
-        }
-
-        // 10 points per matched candy
-        stepPoints += clearedCells.size * state.config.pointsPerCandy;
-
-        // +20 per consecutive combo (cascade step index 1 = +20, step 2 = +40, etc.)
-        let comboBonus = 0;
-        if (cascadeIndex > 0) {
-          comboBonus = cascadeIndex * state.config.bonusPerComboCascade;
-          stepPoints += comboBonus;
-        }
-
-        totalMovePoints += stepPoints;
-
-        cascades.push({
-          matches: currentMatches,
-          pointsEarned: stepPoints,
-          comboBonusEarned: comboBonus,
-        });
-
-        // Clear matched cells
-        for (const coordStr of clearedCells) {
-          const [rStr, cStr] = coordStr.split(',');
-          const r = parseInt(rStr, 10);
-          const c = parseInt(cStr, 10);
-          workingGrid[r][c] = null as unknown as CandyType;
-        }
-
-        // Drop candies down and refill deterministically
-        this.applyGravityAndRefill(
-          workingGrid,
-          state.config.seed,
-          moveIndex,
-          cascadeIndex
-        );
-
-        // Find subsequent matches from gravity fall
-        currentMatches = this.findMatches(workingGrid);
-        cascadeIndex++;
-      }
+      const cascades: CascadeStep[] = trace.steps.map((s) => ({
+        matches: s.matches,
+        pointsEarned: s.pointsEarned,
+        comboBonusEarned: s.comboBonusEarned,
+      }));
 
       const resolution: MoveResolution = {
         moveIndex,
@@ -292,12 +222,13 @@ export class SweetMatchEngine
         to,
         isValid: true,
         cascades,
-        pointsEarned: totalMovePoints,
-        comboCount: cascades.length > 1 ? cascades.length : 0,
+        pointsEarned: trace.totalPoints,
+        comboCount: trace.comboCount,
       };
 
-      const newScore = state.score + totalMovePoints;
-      const isTargetReached = state.isTargetReached || newScore >= state.config.targetScore;
+      const newScore = state.score + trace.totalPoints;
+      const isTargetReached =
+        state.isTargetReached || newScore >= state.config.targetScore;
       const targetReachedAtMs =
         !state.isTargetReached && isTargetReached
           ? swapTime
@@ -305,7 +236,7 @@ export class SweetMatchEngine
 
       return {
         ...state,
-        grid: workingGrid,
+        grid: trace.finalGrid,
         score: newScore,
         elapsedMs: swapTime,
         movesMade: moveIndex,
@@ -316,49 +247,6 @@ export class SweetMatchEngine
     }
 
     return state;
-  }
-
-  /**
-   * Applies gravity: candies fall to lowest empty cell in column.
-   * Empty top cells are filled from deterministic PRNG.
-   */
-  private applyGravityAndRefill(
-    grid: CandyType[][],
-    seed: string,
-    moveIndex: number,
-    cascadeIndex: number
-  ): void {
-    const rows = grid.length;
-    const cols = grid[0].length;
-
-    // 1. Gravity: shift non-null items down
-    for (let c = 0; c < cols; c++) {
-      let writeRow = rows - 1;
-      for (let r = rows - 1; r >= 0; r--) {
-        if (grid[r][c] !== null) {
-          if (r !== writeRow) {
-            grid[writeRow][c] = grid[r][c];
-            grid[r][c] = null as unknown as CandyType;
-          }
-          writeRow--;
-        }
-      }
-    }
-
-    // 2. Deterministic refill stream for empty top cells
-    const refillSeed = hashStringToSeed(
-      `${seed}_sweet_refill_m${moveIndex}_c${cascadeIndex}`
-    );
-    const prng = createMulberry32(refillSeed);
-
-    for (let c = 0; c < cols; c++) {
-      for (let r = 0; r < rows; r++) {
-        if (grid[r][c] === null) {
-          const typeIndex = Math.floor(prng() * CANDY_TYPES.length);
-          grid[r][c] = CANDY_TYPES[typeIndex];
-        }
-      }
-    }
   }
 
   /**
@@ -464,4 +352,210 @@ export class SweetMatchEngine
 }
 
 export const sweetMatchEngine = new SweetMatchEngine();
+
+/**
+ * Pure function returning the full, ordered event trace for a swap move:
+ * - swap verification & coordinates
+ * - match groups with candy types, cells, and size
+ * - cleared removals
+ * - gravity falls with from/to coordinates
+ * - refill arrivals from above with fromRow offsets
+ * - cascade step indices and points breakdown per step
+ *
+ * Guarantees 100% deterministic parity with SweetMatchEngine.reduce.
+ */
+export function traceMove(
+  grid: CandyType[][],
+  from: GridPos,
+  to: GridPos,
+  seed: string,
+  moveIndex: number,
+  config?: Partial<SweetMatchConfig>
+): MoveTrace {
+  const rows = config?.gridRows ?? SWEET_MATCH_DEFAULTS.gridRows;
+  const cols = config?.gridCols ?? SWEET_MATCH_DEFAULTS.gridCols;
+  const pointsPerCandy = config?.pointsPerCandy ?? SWEET_MATCH_DEFAULTS.pointsPerCandy;
+  const bonusForGroupOfFourPlus =
+    config?.bonusForGroupOfFourPlus ?? SWEET_MATCH_DEFAULTS.bonusForGroupOfFourPlus;
+  const bonusPerComboCascade =
+    config?.bonusPerComboCascade ?? SWEET_MATCH_DEFAULTS.bonusPerComboCascade;
+
+  // Validate bounds
+  if (
+    from.r < 0 ||
+    from.r >= rows ||
+    from.c < 0 ||
+    from.c >= cols ||
+    to.r < 0 ||
+    to.r >= rows ||
+    to.c < 0 ||
+    to.c >= cols
+  ) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+      comboCount: 0,
+    };
+  }
+
+  // Validate adjacency (Manhattan distance === 1)
+  const dist = Math.abs(from.r - to.r) + Math.abs(from.c - to.c);
+  if (dist !== 1) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+      comboCount: 0,
+    };
+  }
+
+  // Execute hypothetical swap
+  const workingGrid: CandyType[][] = grid.map((r) => [...r]);
+  const temp = workingGrid[from.r][from.c];
+  workingGrid[from.r][from.c] = workingGrid[to.r][to.c];
+  workingGrid[to.r][to.c] = temp;
+
+  // Check if initial swap creates match
+  const initialMatches = sweetMatchEngine.findMatches(workingGrid);
+  if (initialMatches.length === 0) {
+    return {
+      isValid: false,
+      from,
+      to,
+      steps: [],
+      finalGrid: grid.map((r) => [...r]),
+      totalPoints: 0,
+      comboCount: 0,
+    };
+  }
+
+  // Valid move! Resolve cascades deterministically and capture trace
+  const steps: CascadeTraceStep[] = [];
+  let totalMovePoints = 0;
+  let currentMatches = initialMatches;
+  let cascadeIndex = 0;
+
+  while (currentMatches.length > 0) {
+    const clearedCells = new Set<string>();
+    const cellGroupSizes = new Map<string, number>();
+    let stepPoints = 0;
+
+    for (const match of currentMatches) {
+      for (const cell of match.cells) {
+        const key = `${cell.r},${cell.c}`;
+        clearedCells.add(key);
+        const curSize = cellGroupSizes.get(key) ?? 0;
+        if (match.cells.length > curSize) {
+          cellGroupSizes.set(key, match.cells.length);
+        }
+      }
+      if (match.cells.length >= 4) {
+        stepPoints += bonusForGroupOfFourPlus;
+      }
+    }
+
+    stepPoints += clearedCells.size * pointsPerCandy;
+
+    let comboBonus = 0;
+    if (cascadeIndex > 0) {
+      comboBonus = cascadeIndex * bonusPerComboCascade;
+      stepPoints += comboBonus;
+    }
+
+    totalMovePoints += stepPoints;
+
+    // Build ordered list of removals
+    const removals: RemovalItem[] = [];
+    for (const coordStr of clearedCells) {
+      const [rStr, cStr] = coordStr.split(',');
+      const r = parseInt(rStr, 10);
+      const c = parseInt(cStr, 10);
+      removals.push({
+        pos: { r, c },
+        candyType: workingGrid[r][c],
+        groupSize: cellGroupSizes.get(coordStr) ?? 3,
+      });
+      workingGrid[r][c] = null as unknown as CandyType;
+    }
+
+    // 1. Gravity: shift down non-null items
+    const falls: FallItem[] = [];
+    for (let c = 0; c < cols; c++) {
+      let writeRow = rows - 1;
+      for (let r = rows - 1; r >= 0; r--) {
+        if (workingGrid[r][c] !== null) {
+          if (r !== writeRow) {
+            falls.push({
+              from: { r, c },
+              to: { r: writeRow, c },
+              candyType: workingGrid[r][c],
+            });
+            workingGrid[writeRow][c] = workingGrid[r][c];
+            workingGrid[r][c] = null as unknown as CandyType;
+          }
+          writeRow--;
+        }
+      }
+    }
+
+    // 2. Refill stream for empty top cells
+    const refills: RefillItem[] = [];
+    const refillSeed = hashStringToSeed(
+      `${seed}_sweet_refill_m${moveIndex}_c${cascadeIndex}`
+    );
+    const prng = createMulberry32(refillSeed);
+
+    for (let c = 0; c < cols; c++) {
+      let emptyCount = 0;
+      for (let r = 0; r < rows; r++) {
+        if (workingGrid[r][c] === null) emptyCount++;
+      }
+      let emptyIdx = 0;
+      for (let r = 0; r < rows; r++) {
+        if (workingGrid[r][c] === null) {
+          const typeIndex = Math.floor(prng() * CANDY_TYPES.length);
+          const candy = CANDY_TYPES[typeIndex];
+          workingGrid[r][c] = candy;
+          refills.push({
+            to: { r, c },
+            candyType: candy,
+            fromRow: -(emptyCount - emptyIdx),
+          });
+          emptyIdx++;
+        }
+      }
+    }
+
+    steps.push({
+      step: cascadeIndex + 1,
+      matches: currentMatches,
+      removals,
+      falls,
+      refills,
+      pointsEarned: stepPoints,
+      comboBonusEarned: comboBonus,
+      gridAfterStep: workingGrid.map((row) => [...row]),
+    });
+
+    currentMatches = sweetMatchEngine.findMatches(workingGrid);
+    cascadeIndex++;
+  }
+
+  return {
+    isValid: true,
+    from,
+    to,
+    steps,
+    finalGrid: workingGrid,
+    totalPoints: totalMovePoints,
+    comboCount: steps.length > 1 ? steps.length : 0,
+  };
+}
 

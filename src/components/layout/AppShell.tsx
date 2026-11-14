@@ -1,10 +1,11 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { BottomNav } from './BottomNav';
 import { TopBar } from './TopBar';
 import { OfflineBanner } from '../ui/OfflineBanner';
+import { registerServiceWorker } from '@/lib/pwa/registerServiceWorker';
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -12,6 +13,7 @@ export interface AppShellProps {
   pageTitle?: string;
   showOfflineBanner?: boolean;
   noCardWrapper?: boolean;
+  immersive?: boolean;
 }
 
 export function AppShell({
@@ -20,7 +22,20 @@ export function AppShell({
   pageTitle,
   showOfflineBanner = true,
   noCardWrapper = false,
+  immersive = false,
 }: AppShellProps) {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+  if (immersive) {
+    return (
+      <div className="w-full min-h-[100dvh] bg-slate-950 text-white font-sans overflow-x-hidden">
+        {showOfflineBanner && <OfflineBanner />}
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-[#F5F2FB] text-ink font-sans">
       {/* Desktop left sidebar */}

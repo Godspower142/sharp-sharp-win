@@ -2,9 +2,9 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
-import { SweetMatchEngine } from '@engines/sweet-match';
+import { SweetMatchEngine, traceMove } from '@engines/sweet-match';
 import {
+  CANDY_TYPES,
   GridPos,
   SweetMatchAction,
   SweetMatchState,
@@ -16,33 +16,53 @@ import {
   resetDemoPlays,
   DemoFinishResult,
 } from '@/lib/api/demo';
-import { CandyIcon } from './CandyIcons';
+import { GameStage } from '../GameStage';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import {
+  Match3Board,
+  Match3Theme,
+  Match3TracePlayer,
+  PraiseTierInfo,
+  BurstParticle,
+  FloatingScore,
+  PitchLadder,
+} from '../match3';
+import { SweetPiece, getSweetColor } from './SweetPieces';
+import { sweetAudio } from './SweetAudio';
 
 interface SweetMatchGameProps {
   onBackToGames?: () => void;
 }
 
 const engine = new SweetMatchEngine();
+const tracePlayer = new Match3TracePlayer();
+const pitchLadder = new PitchLadder();
 
-interface SwapAnimation {
-  from: GridPos;
-  to: GridPos;
-  direction: 'forward' | 'reverting';
-}
+export const sweetMatchTheme: Match3Theme = {
+  themeId: 'sweet-match',
+  displayName: 'Sweet Match',
+  boardBgClass: 'bg-purple-950/80',
+  boardFrameClass: 'border-purple-700/80 bg-gradient-to-b from-purple-900 to-purple-950',
+  cellBgClass: 'bg-purple-900/60 border border-purple-600/30 backdrop-blur-xs',
+  accentColor: '#F43F5E',
+  pieceTypes: CANDY_TYPES,
+  renderPiece: (type: string, isSparkling?: boolean) => (
+    <SweetPiece type={type} isSparkling={isSparkling} />
+  ),
+  getPieceColor: getSweetColor,
+};
 
 export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
-  // Game lifecycle: 'idle' | 'playing' | 'animating' | 'finished'
+  // Game lifecycle: 'idle' | 'countdown' | 'playing' | 'finished'
   const [gameState, setGameState] = useState<
-    'idle' | 'playing' | 'animating' | 'finished'
+    'idle' | 'countdown' | 'playing' | 'finished'
   >('idle');
+  const [countdownValue, setCountdownValue] = useState<number | string>(3);
   const [engineState, setEngineState] = useState<SweetMatchState | null>(null);
+  const [displayGrid, setDisplayGrid] = useState<string[][]>([]);
   const [seed, setSeed] = useState<string>('');
   const [actions, setActions] = useState<SweetMatchAction[]>([]);
-  const [selectedCell, setSelectedCell] = useState<GridPos | null>(null);
-  const [swapAnim, setSwapAnim] = useState<SwapAnimation | null>(null);
-  const [lastMoveFeedback, setLastMoveFeedback] = useState<string | null>(null);
   const [timeRemainingSeconds, setTimeRemainingSeconds] = useState<number>(90);
   const [trialsRemaining, setTrialsRemaining] = useState<number>(3);
   const [personalBest, setPersonalBest] = useState<number | null>(null);
@@ -50,18 +70,30 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  // Audio Toggles (Sound OFF by default each session per prompt)
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
+
+  // Animation & Visual FX states
+  const [isLocked, setIsLocked] = useState<boolean>(false);
+  const [particles, setParticles] = useState<BurstParticle[]>([]);
+  const [floatingScores, setFloatingScores] = useState<FloatingScore[]>([]);
+  const [praiseInfo, setPraiseInfo] = useState<PraiseTierInfo | null>(null);
+  const [boardGlowColor, setBoardGlowColor] = useState<string | null>(null);
+  const [starSweepGroup, setStarSweepGroup] = useState<{ x: number; y: number }[] | null>(null);
+  const [screenShakePx, setScreenShakePx] = useState<number>(0);
+  const [squashingCells, setSquashingCells] = useState<GridPos[]>([]);
+  const [activeSwap, setActiveSwap] = useState<{ from: GridPos; to: GridPos; isReverting?: boolean } | null>(null);
+  const [goalReachedFlash, setGoalReachedFlash] = useState<boolean>(false);
+
   const startTimeRef = useRef<number>(0);
   const timerIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const animationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const dragStartRef = useRef<{ r: number; c: number; x: number; y: number } | null>(
-    null
-  );
-  const isSwappingRef = useRef<boolean>(false);
-
-  // Keep references fresh
   const actionsRef = useRef<SweetMatchAction[]>([]);
   const seedRef = useRef<string>('');
   const engineStateRef = useRef<SweetMatchState | null>(null);
+  const sfxEnabledRef = useRef<boolean>(false);
+  const musicEnabledRef = useRef<boolean>(false);
+  const isGoalReachedRef = useRef<boolean>(false);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -74,6 +106,19 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   useEffect(() => {
     engineStateRef.current = engineState;
   }, [engineState]);
+
+  useEffect(() => {
+    sfxEnabledRef.current = sfxEnabled;
+  }, [sfxEnabled]);
+
+  useEffect(() => {
+    musicEnabledRef.current = musicEnabled;
+    if (musicEnabled && gameState === 'playing') {
+      void sweetAudio.startMusic(true);
+    } else {
+      sweetAudio.stopMusic(0.3);
+    }
+  }, [musicEnabled, gameState]);
 
   // Load demo status on mount
   const refreshStatus = useCallback(async () => {
@@ -93,7 +138,8 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-      if (animationTimeoutRef.current) clearTimeout(animationTimeoutRef.current);
+      tracePlayer.stop();
+      sweetAudio.stopAll();
     };
   }, []);
 
@@ -104,6 +150,7 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
         clearInterval(timerIntervalRef.current);
         timerIntervalRef.current = null;
       }
+      tracePlayer.stop();
 
       try {
         const resultData = await finishDemoSession(
@@ -115,15 +162,79 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
         setTrialsRemaining(resultData.trialsRemaining);
         setPersonalBest(resultData.personalBest);
         setGameState('finished');
+
+        if (resultData.result.success) {
+          sweetAudio.playWin(sfxEnabledRef.current);
+        } else {
+          sweetAudio.playLose(sfxEnabledRef.current);
+        }
       } catch (err) {
         console.error('Error finishing sweet match demo session:', err);
         setGameState('finished');
+        sweetAudio.stopMusic(0.3);
       }
     },
     []
   );
 
-  // Start new game session
+  // Start Countdown Sequence
+  const startCountdown = (initialConfig: ReturnType<typeof engine.createConfig>, sessionSeed: string) => {
+    setGameState('countdown');
+    setCountdownValue(3);
+    sweetAudio.playCountdownTick(sfxEnabledRef.current);
+
+    setTimeout(() => {
+      setCountdownValue(2);
+      sweetAudio.playCountdownTick(sfxEnabledRef.current);
+
+      setTimeout(() => {
+        setCountdownValue(1);
+        sweetAudio.playCountdownTick(sfxEnabledRef.current);
+
+        setTimeout(() => {
+          setCountdownValue('GO!');
+          sweetAudio.playCountdownGo(sfxEnabledRef.current);
+
+          setTimeout(() => {
+            const initialEngineState = engine.init(initialConfig);
+            setEngineState(initialEngineState);
+            setDisplayGrid(initialEngineState.grid.map((r) => [...r]));
+            setActions([]);
+            actionsRef.current = [];
+            setTimeRemainingSeconds(90);
+            setGameState('playing');
+            setIsLocked(false);
+            isGoalReachedRef.current = false;
+            pitchLadder.reset();
+
+            startTimeRef.current = Date.now();
+            void sweetAudio.startMusic(musicEnabledRef.current);
+
+            // 90-second countdown timer
+            if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+            timerIntervalRef.current = setInterval(() => {
+              const elapsed = Date.now() - startTimeRef.current;
+              const remaining = Math.max(0, Math.ceil((90000 - elapsed) / 1000));
+              setTimeRemainingSeconds(remaining);
+
+              // Soft warning tick on last 10 seconds
+              if (remaining <= 10 && remaining > 0) {
+                sweetAudio.playTimeWarning(sfxEnabledRef.current);
+              }
+
+              if (remaining <= 0) {
+                if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+                const finishAction: SweetMatchAction = { type: 'FINISH', t: 90000 };
+                const updated = [...actionsRef.current, finishAction];
+                handleGameFinish(updated, sessionSeed);
+              }
+            }, 1000);
+          }, 400);
+        }, 750);
+      }, 750);
+    }, 750);
+  };
+
   const handleStartGame = async () => {
     if (trialsRemaining <= 0) {
       setShowPaywall(true);
@@ -134,34 +245,9 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
       setIsLoading(true);
       const session = await startDemoSession('sweet-match');
       const config = engine.createConfig(session.seed);
-      const initialEngineState = engine.init(config);
-
       setSeed(session.seed);
-      setEngineState(initialEngineState);
-      setActions([]);
-      setSelectedCell(null);
-      setSwapAnim(null);
-      setLastMoveFeedback(null);
-      setTimeRemainingSeconds(90);
       setTrialsRemaining(session.trialsRemaining);
-      setGameState('playing');
-      isSwappingRef.current = false;
-      startTimeRef.current = Date.now();
-
-      // 90-second countdown timer
-      if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-      timerIntervalRef.current = setInterval(() => {
-        const elapsed = Date.now() - startTimeRef.current;
-        const remaining = Math.max(0, Math.ceil((90000 - elapsed) / 1000));
-        setTimeRemainingSeconds(remaining);
-
-        if (remaining <= 0) {
-          if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
-          const finishAction: SweetMatchAction = { type: 'FINISH', t: 90000 };
-          const updated = [...actionsRef.current, finishAction];
-          handleGameFinish(updated, session.seed);
-        }
-      }, 1000);
+      startCountdown(config, session.seed);
     } catch (err: unknown) {
       if (err instanceof Error && err.message === 'PASS_REQUIRED') {
         setShowPaywall(true);
@@ -171,502 +257,394 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
     }
   };
 
-  // Core swap execution with smooth animation
-  const executeSwap = useCallback(
+  // Swap Request Handler (Orchestrated by Match3TracePlayer)
+  const handleSwapRequest = useCallback(
     (from: GridPos, to: GridPos) => {
       const current = engineStateRef.current;
-      if (!current || isSwappingRef.current) return;
+      if (!current || !tracePlayer.canAcceptInput() || gameState !== 'playing') {
+        return;
+      }
 
-      isSwappingRef.current = true;
-      setSelectedCell(null);
-      setGameState('animating');
-
+      setIsLocked(true);
+      pitchLadder.reset();
       const elapsed = Date.now() - startTimeRef.current;
-      const action: SweetMatchAction = {
-        type: 'SWAP',
+      const moveIndex = current.movesMade + 1;
+
+      // 1. Calculate pure trace from engine
+      const trace = traceMove(
+        current.grid,
         from,
         to,
-        t: elapsed,
-      };
+        current.config.seed,
+        moveIndex,
+        current.config
+      );
 
-      const nextEngineState = engine.reduce(current, action);
-      const updatedActions = [...actionsRef.current, action];
-      const lastResolution =
-        nextEngineState.history[nextEngineState.history.length - 1];
+      // Record SWAP action in replay log
+      const swapAction: SweetMatchAction = { type: 'SWAP', from, to, t: elapsed };
+      const updatedActions = [...actionsRef.current, swapAction];
+      setActions(updatedActions);
 
-      // Start forward slide animation
-      setSwapAnim({ from, to, direction: 'forward' });
+      // 2. Play animations from trace
+      tracePlayer.play(
+        trace,
+        {
+          onSwapStart: (f, t) => {
+            setActiveSwap({ from: f, to: t });
+          },
+          onSwapRevert: (f, t) => {
+            setActiveSwap({ from: f, to: t, isReverting: true });
+            setTimeout(() => setActiveSwap(null), 140);
+          },
+          onSquashPieces: (positions) => {
+            setSquashingCells(positions);
+          },
+          onClearPieces: (positions) => {
+            setSquashingCells([]);
+            setDisplayGrid((prev) => {
+              const next = prev.map((r) => [...r]);
+              positions.forEach((p) => {
+                next[p.r][p.c] = '';
+              });
+              return next;
+            });
+          },
+          onGravityAndRefill: (step) => {
+            setDisplayGrid(step.gridAfterStep.map((r) => [...r]));
+          },
+          onStepScore: (points, praise, shakePx) => {
+            if (praise) {
+              setPraiseInfo(praise);
+              setBoardGlowColor(praise.glowColor);
+              setTimeout(() => {
+                setPraiseInfo(null);
+                setBoardGlowColor(null);
+              }, 700);
+            }
+            if (shakePx > 0) {
+              setScreenShakePx(shakePx);
+              setTimeout(() => setScreenShakePx(0), 180);
+            }
+          },
+          onSpawnParticles: (newParts) => {
+            setParticles(newParts);
+            setTimeout(() => setParticles([]), 600);
+          },
+          onSpawnFloatingScores: (scores) => {
+            setFloatingScores(scores);
+            setTimeout(() => setFloatingScores([]), 750);
+          },
+          onStarSweep: (sweepPoints) => {
+            setStarSweepGroup(sweepPoints);
+            setTimeout(() => setStarSweepGroup(null), 450);
+          },
+          onPlaySound: (event, meta) => {
+            if (event === 'swap') {
+              sweetAudio.playSwap(sfxEnabledRef.current);
+            } else if (event === 'invalid-swap') {
+              sweetAudio.playInvalidSwap(sfxEnabledRef.current);
+            } else if (event === 'match-pop') {
+              sweetAudio.playMatchPop(meta?.step ?? 1, meta?.groupIndex ?? 0, sfxEnabledRef.current);
+            } else if (event === 'group-4') {
+              sweetAudio.playGroup4(sfxEnabledRef.current);
+            } else if (event.startsWith('cascade-tier-')) {
+              sweetAudio.playCascadeTier(meta?.step ?? 2, sfxEnabledRef.current);
+            } else if (event === 'gravity-land') {
+              sweetAudio.playGravityLand(sfxEnabledRef.current);
+            }
+          },
+          onComplete: (finalGrid) => {
+            setActiveSwap(null);
+            setDisplayGrid(finalGrid.map((r) => [...r]));
 
-      if (!lastResolution.isValid) {
-        // Invalid swap: slide forward for 180ms, then revert back for 180ms
-        animationTimeoutRef.current = setTimeout(() => {
-          setSwapAnim({ from, to, direction: 'reverting' });
+            // Advance engine state
+            const nextEngineState = engine.reduce(current, swapAction);
+            setEngineState(nextEngineState);
+            setIsLocked(false);
 
-          animationTimeoutRef.current = setTimeout(() => {
-            setSwapAnim(null);
-            isSwappingRef.current = false;
-            setGameState('playing');
-            setLastMoveFeedback('No match formed!');
-            animationTimeoutRef.current = setTimeout(() => {
-              setLastMoveFeedback(null);
-            }, 800);
-          }, 180);
-        }, 180);
-        return;
-      }
-
-      // Valid swap: complete forward slide in 200ms, then commit new grid
-      animationTimeoutRef.current = setTimeout(() => {
-        setSwapAnim(null);
-        setEngineState(nextEngineState);
-        setActions(updatedActions);
-
-        const points = lastResolution.pointsEarned;
-        const comboCount = lastResolution.comboCount;
-        setLastMoveFeedback(
-          comboCount > 1
-            ? `🍬 Sugar Combo x${comboCount}! +${points} pts`
-            : `+${points} pts!`
-        );
-
-        animationTimeoutRef.current = setTimeout(() => {
-          setLastMoveFeedback(null);
-          isSwappingRef.current = false;
-
-          if (nextEngineState.isComplete) {
-            handleGameFinish(updatedActions, seedRef.current);
-          } else {
-            setGameState('playing');
-          }
-        }, 350);
-      }, 200);
+            // Check goal reached (500 pts)
+            if (
+              nextEngineState.score >= nextEngineState.config.targetScore &&
+              !isGoalReachedRef.current
+            ) {
+              isGoalReachedRef.current = true;
+              setGoalReachedFlash(true);
+              sweetAudio.playGoalReached(sfxEnabledRef.current);
+              setTimeout(() => setGoalReachedFlash(false), 1400);
+            }
+          },
+        },
+        getSweetColor
+      );
     },
-    [handleGameFinish]
+    [gameState]
   );
-
-  // Handle cell click (tap-to-swap fallback)
-  const handleCellClick = useCallback(
-    (r: number, c: number) => {
-      if (gameState !== 'playing' || !engineState || isSwappingRef.current) return;
-
-      if (!selectedCell) {
-        setSelectedCell({ r, c });
-        return;
-      }
-
-      if (selectedCell.r === r && selectedCell.c === c) {
-        setSelectedCell(null);
-        return;
-      }
-
-      const dist =
-        Math.abs(selectedCell.r - r) + Math.abs(selectedCell.c - c);
-
-      if (dist !== 1) {
-        setSelectedCell({ r, c });
-        return;
-      }
-
-      executeSwap(selectedCell, { r, c });
-    },
-    [gameState, engineState, selectedCell, executeSwap]
-  );
-
-  // Pointer drag/swipe gestures for smooth drag-to-swap
-  const handlePointerDown = (r: number, c: number, e: React.PointerEvent) => {
-    if (gameState !== 'playing' || !engineState || isSwappingRef.current) return;
-    dragStartRef.current = { r, c, x: e.clientX, y: e.clientY };
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    if (!dragStartRef.current || gameState !== 'playing' || isSwappingRef.current)
-      return;
-
-    const dx = e.clientX - dragStartRef.current.x;
-    const dy = e.clientY - dragStartRef.current.y;
-    const DRAG_THRESHOLD = 18;
-
-    if (Math.abs(dx) > DRAG_THRESHOLD || Math.abs(dy) > DRAG_THRESHOLD) {
-      const { r, c } = dragStartRef.current;
-      dragStartRef.current = null;
-
-      let targetR = r;
-      let targetC = c;
-
-      if (Math.abs(dx) > Math.abs(dy)) {
-        targetC = dx > 0 ? c + 1 : c - 1;
-      } else {
-        targetR = dy > 0 ? r + 1 : r - 1;
-      }
-
-      if (targetR >= 0 && targetR < 7 && targetC >= 0 && targetC < 7) {
-        executeSwap({ r, c }, { r: targetR, c: targetC });
-      }
-    }
-  };
-
-  const handlePointerUp = () => {
-    dragStartRef.current = null;
-  };
-
-  // Conclude game early to record score
-  const handleEndRoundEarly = () => {
-    const elapsed = Date.now() - startTimeRef.current;
-    const finishAction: SweetMatchAction = { type: 'FINISH', t: elapsed };
-    const updated = [...actions, finishAction];
-    handleGameFinish(updated, seed);
-  };
-
-  const handleResetFreePlays = () => {
-    resetDemoPlays('sweet-match');
-    refreshStatus();
-  };
 
   const currentScore = engineState?.score ?? 0;
-  const targetScore = engineState?.config.targetScore ?? 500;
-  const targetPercent = Math.min(100, Math.round((currentScore / targetScore) * 100));
+  const targetScore = 500;
+  const scoreProgressPercent = Math.min(100, Math.round((currentScore / targetScore) * 100));
 
   return (
-    <div className="w-full max-w-md mx-auto">
-      {/* Paywall sheet when trials are exhausted */}
-      <PaywallSheet
-        isOpen={showPaywall}
-        onClose={() => setShowPaywall(false)}
-        gameName="Sweet Match"
-      />
-
-      {/* 1. IDLE STATE */}
+    <GameStage
+      gameId="sweet-match"
+      gameTitle="Sweet Match"
+      gameCategory="Match-3 Puzzle"
+      isPlayMode={gameState === 'playing' || gameState === 'countdown'}
+      onQuit={() => {
+        if (gameState === 'playing' && seedRef.current) {
+          const finishAction: SweetMatchAction = {
+            type: 'FINISH',
+            t: Date.now() - startTimeRef.current,
+          };
+          const updated = [...actionsRef.current, finishAction];
+          handleGameFinish(updated, seedRef.current);
+        } else {
+          setGameState('idle');
+        }
+      }}
+      className="relative select-none overflow-hidden"
+    >
+      {/* 1. START / IDLE SCREEN */}
       {gameState === 'idle' && (
-        <div className="bg-gradient-to-b from-[#2A0F5C] via-[#3B1578] to-[#1B1033] rounded-3xl p-6 sm:p-8 text-white text-center shadow-xl border border-pink-500/20 space-y-6">
-          {/* Header Bar */}
-          <div className="flex items-center justify-between text-xs font-semibold text-pink-200">
-            <span className="bg-pink-950/80 px-2.5 py-1 rounded-full border border-pink-500/30">
-              Demo build
-            </span>
-            <span>Match-3 Puzzle</span>
-          </div>
-
-          {/* 3D Sweet Match Artwork */}
-          <div className="w-28 h-28 mx-auto flex items-center justify-center relative">
-            <Image
-              src="/images/games/sweet-match-3d.png"
-              alt="Sweet Match Candies"
-              width={112}
-              height={112}
-              priority
-              className="w-full h-full object-contain drop-shadow-xl animate-pulse"
-            />
+        <div className="flex flex-col items-center justify-center p-4 text-center space-y-4 max-w-sm mx-auto my-auto min-h-[500px]">
+          {/* Logo / Badge */}
+          <div className="relative w-20 h-20 rounded-3xl bg-gradient-to-tr from-pink-500 via-rose-500 to-purple-600 p-1 shadow-2xl flex items-center justify-center animate-bounce-subtle">
+            <SweetPiece type="lollipop" sizePx={56} />
           </div>
 
           <div>
-            <h1 className="text-2xl sm:text-3xl font-black font-heading text-white">
+            <h1 className="text-2xl font-black text-white tracking-wide">
               Sweet Match
             </h1>
-            <p className="text-xs sm:text-sm text-pink-200/80 mt-1 max-w-xs mx-auto">
-              Swap delicious candies to match 3 or more. Reach 500 points in 90 seconds to win!
+            <p className="text-xs text-purple-200 mt-1">
+              Swap adjacent sweets to match 3 or more in a row! Trigger cascading combos to reach 500 points before time expires.
             </p>
           </div>
 
-          {/* Rules Summary Card */}
-          <div className="bg-white/5 rounded-2xl p-4 text-left border border-white/10 space-y-2 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Round Time</span>
-              <span className="font-extrabold text-white">90 Seconds</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Score per Candy</span>
-              <span className="font-extrabold text-white">+10 pts</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Match 4+ Bonus</span>
-              <span className="font-extrabold text-pink-300">+20 pts</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-300">Consecutive Combo</span>
-              <span className="font-extrabold text-amber-300">+20 / combo</span>
-            </div>
-            <div className="flex items-center justify-between border-t border-white/10 pt-2">
-              <span className="text-slate-300">Success Goal</span>
-              <span className="font-extrabold text-emerald-400">500 Points</span>
-            </div>
-          </div>
-
-          {/* Personal Best & Free Plays */}
-          <div className="grid grid-cols-2 gap-3 text-left">
-            <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-              <span className="text-2xs uppercase text-slate-400 block font-semibold">
-                Personal Best
-              </span>
-              <span className="text-lg font-black text-white">
-                {personalBest !== null ? `${personalBest} pts` : '—'}
-              </span>
-            </div>
-            <div className="bg-white/5 rounded-xl p-3 border border-white/10">
-              <span className="text-2xs uppercase text-slate-400 block font-semibold">
-                Free Plays Left
-              </span>
-              <span className="text-lg font-black text-white">
-                {trialsRemaining} / 3
-              </span>
-            </div>
-          </div>
-
-          {/* Start Button */}
-          <div className="space-y-3 pt-2">
-            <button
-              onClick={handleStartGame}
-              disabled={isLoading}
-              className="w-full min-h-[48px] bg-gradient-to-r from-pink-500 to-rose-500 hover:from-pink-400 hover:to-rose-400 text-white font-black rounded-pill text-sm shadow-lg transition-transform active:scale-95 disabled:opacity-50"
-            >
-              {isLoading
-                ? 'Loading...'
-                : trialsRemaining > 0
-                ? 'Start Game'
-                : 'Unlock Pass to Play'}
-            </button>
-
-            {onBackToGames ? (
-              <button
-                onClick={onBackToGames}
-                className="w-full text-center text-xs font-semibold text-slate-400 hover:text-white py-2"
-              >
-                Back to Games
-              </button>
-            ) : (
-              <Link
-                href="/games"
-                className="block text-center text-xs font-semibold text-slate-400 hover:text-white py-2"
-              >
-                Back to Games
-              </Link>
-            )}
-          </div>
-
-          {/* Demo helper */}
-          <div className="pt-2 border-t border-white/10">
-            <button
-              onClick={handleResetFreePlays}
-              className="text-2xs text-pink-300 hover:text-pink-100 underline"
-            >
-              Reset Demo Free Plays (3)
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 2. PLAYING / ANIMATING STATE */}
-      {(gameState === 'playing' || gameState === 'animating') && engineState && (
-        <div className="space-y-3">
-          {/* Top HUD: Countdown Timer, Target Progress & Score */}
-          <div className="bg-slate-900 rounded-2xl p-3.5 text-white shadow-sm border border-pink-900/40 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-pink-300">Target Goal</span>
-                <span className="font-extrabold text-white">
-                  {currentScore} / {targetScore} pts
-                </span>
-              </div>
-              <div className="flex items-center gap-3">
-                <div>
-                  <span className="text-2xs uppercase text-slate-400 block text-right">Time</span>
-                  <span
-                    className={`font-black text-sm tabular-nums ${
-                      timeRemainingSeconds <= 15
-                        ? 'text-red-400 animate-pulse'
-                        : 'text-amber-300'
-                    }`}
-                  >
-                    {timeRemainingSeconds}s
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Target Progress Bar */}
-            <div className="w-full bg-slate-800 rounded-full h-2 overflow-hidden">
-              <div
-                className={`h-full transition-all duration-300 rounded-full ${
-                  engineState.isTargetReached
-                    ? 'bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.8)]'
-                    : 'bg-gradient-to-r from-pink-500 to-rose-400'
-                }`}
-                style={{ width: `${targetPercent}%` }}
-              />
-            </div>
-
-            {/* Target status banner */}
-            <div className="min-h-[22px] flex items-center justify-center">
-              {engineState.isTargetReached ? (
-                <div className="bg-emerald-950/80 border border-emerald-500/40 rounded-xl px-2.5 py-0.5 text-2xs text-emerald-300 text-center font-bold">
-                  🎉 Target Reached! Keep matching for higher score!
-                </div>
-              ) : (
-                <div className="text-3xs text-slate-400">
-                  Drag or tap to match delicious candies
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* 7x7 Candy Board Container (Rock-Solid Positioned, Zero Layout Shift) */}
-          <div
-            className="relative bg-slate-950/90 rounded-3xl p-3 shadow-xl border border-pink-950/80 mx-auto select-none"
-            style={{ touchAction: 'none' }}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-          >
-            {/* FLOATING FEEDBACK BADGE (Absolute overlay, never shifts layout) */}
-            {lastMoveFeedback && (
-              <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-30">
-                <div className="bg-gradient-to-r from-pink-500 to-rose-500 text-white px-4 py-1.5 rounded-full font-black text-xs shadow-2xl border-2 border-pink-200 animate-bounce">
-                  {lastMoveFeedback}
-                </div>
-              </div>
-            )}
-
-            {/* Grid of Candies */}
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-              {engineState.grid.map((row, r) =>
-                row.map((candyType, c) => {
-                  const isSelected =
-                    selectedCell?.r === r && selectedCell?.c === c;
-
-                  let transformStyle: React.CSSProperties = {};
-
-                  if (swapAnim) {
-                    const isFrom =
-                      swapAnim.from.r === r && swapAnim.from.c === c;
-                    const isTo = swapAnim.to.r === r && swapAnim.to.c === c;
-
-                    if (swapAnim.direction === 'forward') {
-                      if (isFrom) {
-                        const deltaX = (swapAnim.to.c - swapAnim.from.c) * 100;
-                        const deltaY = (swapAnim.to.r - swapAnim.from.r) * 100;
-                        transformStyle = {
-                          transform: `translate(${deltaX}%, ${deltaY}%)`,
-                          transition:
-                            'transform 200ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      } else if (isTo) {
-                        const deltaX = (swapAnim.from.c - swapAnim.to.c) * 100;
-                        const deltaY = (swapAnim.from.r - swapAnim.to.r) * 100;
-                        transformStyle = {
-                          transform: `translate(${deltaX}%, ${deltaY}%)`,
-                          transition:
-                            'transform 200ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      }
-                    } else if (swapAnim.direction === 'reverting') {
-                      if (isFrom || isTo) {
-                        transformStyle = {
-                          transform: 'translate(0, 0)',
-                          transition:
-                            'transform 180ms cubic-bezier(0.25, 1, 0.5, 1)',
-                          zIndex: 20,
-                        };
-                      }
-                    }
-                  }
-
-                  return (
-                    <button
-                      key={`${r}-${c}`}
-                      onClick={() => handleCellClick(r, c)}
-                      onPointerDown={(e) => handlePointerDown(r, c, e)}
-                      disabled={gameState === 'animating'}
-                      data-testid={`candy-${r}-${c}`}
-                      aria-label={`Candy at row ${r} column ${c}: ${candyType}`}
-                      style={transformStyle}
-                      className={`aspect-square w-full rounded-xl sm:rounded-2xl flex items-center justify-center p-1 sm:p-1.5 cursor-pointer touch-none ${
-                        isSelected
-                          ? 'bg-white/20 ring-4 ring-pink-400 scale-105 z-10 shadow-lg'
-                          : 'bg-white/5 hover:bg-white/10 active:scale-95 transition-all duration-150'
-                      }`}
-                    >
-                      <CandyIcon
-                        type={candyType}
-                        className="w-full h-full object-contain pointer-events-none"
-                      />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Bottom Actions */}
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <button
-              onClick={handleEndRoundEarly}
-              className="text-xs font-semibold text-muted hover:text-ink transition-colors min-h-[44px] px-3"
-            >
-              End Round Early
-            </button>
-
-            <button
-              onClick={() => setSelectedCell(null)}
-              disabled={!selectedCell}
-              className="text-xs font-semibold text-pink-600 hover:text-pink-800 disabled:opacity-40 min-h-[44px] px-3"
-            >
-              Clear Selection
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 3. FINISHED / RESULT STATE */}
-      {gameState === 'finished' && finishData && (
-        <div className="space-y-4">
-          <ResultCard
-            score={finishData.result.score}
-            personalBest={finishData.personalBest}
-            isNewPersonalBest={finishData.isNewPersonalBest}
-            trialsRemaining={finishData.trialsRemaining}
-            onPlayAgain={handleStartGame}
-          />
-
-          {/* Outcome summary pill */}
-          <div
-            className={`rounded-2xl p-4 text-center border ${
-              finishData.result.success
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                : 'bg-pink-50 border-pink-200 text-pink-900'
-            }`}
-          >
-            <span className="text-xs uppercase font-bold tracking-wider block">
-              Match Outcome
+          <div className="bg-purple-950/80 border border-purple-800/80 rounded-xl p-2.5 text-center w-full">
+            <span className="text-xs font-bold text-yellow-400">
+              {trialsRemaining} free plays available
             </span>
-            <p className="text-base font-black mt-0.5">
-              {finishData.result.success
-                ? `🏆 Success! Target Reached (500+ Points in ${finishData.result.tiebreak.completionTimeSeconds}s)`
-                : 'Target Not Reached (Needed 500 Points)'}
-            </p>
-            <p className="text-xs text-muted mt-1">
-              Moves made: {finishData.result.tiebreak.movesMade} • Final Score:{' '}
-              {finishData.result.score} pts
-            </p>
           </div>
+
+          {/* Sound & Music Controls */}
+          <div className="flex items-center justify-center gap-3 w-full">
+            <button
+              onClick={() => setSfxEnabled(!sfxEnabled)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+                sfxEnabled
+                  ? 'bg-purple-600 border-purple-400 text-white'
+                  : 'bg-purple-950/70 border-purple-800 text-purple-300'
+              }`}
+            >
+              <span>{sfxEnabled ? '🔊' : '🔇'}</span>
+              <span>Sound {sfxEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+            <button
+              onClick={() => setMusicEnabled(!musicEnabled)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
+                musicEnabled
+                  ? 'bg-purple-600 border-purple-400 text-white'
+                  : 'bg-purple-950/70 border-purple-800 text-purple-300'
+              }`}
+            >
+              <span>{musicEnabled ? '🎵' : '🎶'}</span>
+              <span>Music {musicEnabled ? 'ON' : 'OFF'}</span>
+            </button>
+          </div>
+
+          {/* PRD Rules Panel */}
+          <div className="bg-purple-950/60 border border-purple-800/60 rounded-xl p-3 text-left space-y-2 text-xs text-purple-200 w-full">
+            <div className="font-bold text-white text-[11px] uppercase tracking-wider border-b border-purple-800/50 pb-1 flex justify-between">
+              <span>Official Rules</span>
+              <span className="text-yellow-400">7×7 Grid</span>
+            </div>
+            <ul className="space-y-1.5 text-[11px] leading-relaxed">
+              <li className="flex items-start gap-1.5">
+                <span className="text-rose-400 font-bold">•</span>
+                <span><strong>Swap adjacent sweets:</strong> Horizontal or vertical to form 3+ matches.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-emerald-400 font-bold">•</span>
+                <span><strong>+10 points</strong> per cleared sweet.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-yellow-400 font-bold">•</span>
+                <span><strong>+20 bonus</strong> for groups of 4 or more.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-cyan-400 font-bold">•</span>
+                <span><strong>Cascades:</strong> Gravity drops trigger chain combos with +20 compounding bonuses.</span>
+              </li>
+              <li className="flex items-start gap-1.5">
+                <span className="text-purple-300 font-bold">•</span>
+                <span><strong>Goal:</strong> Reach 500 points within 90 seconds.</span>
+              </li>
+            </ul>
+          </div>
+
+          {personalBest !== null && (
+            <div className="text-xs text-yellow-300 bg-yellow-400/10 border border-yellow-400/20 rounded-lg py-1.5 font-semibold w-full">
+              Personal Best: <span className="font-bold">{personalBest} pts</span>
+            </div>
+          )}
+
+          <button
+            onClick={handleStartGame}
+            disabled={isLoading}
+            className="w-full py-3.5 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 hover:from-yellow-300 hover:to-amber-300 text-purple-950 font-black text-sm tracking-wide shadow-lg shadow-yellow-400/20 active:translate-y-0.5 transition-all"
+          >
+            START SWEET MATCH
+          </button>
 
           {onBackToGames ? (
             <button
               onClick={onBackToGames}
-              className="w-full text-center text-xs font-bold text-pink-600 hover:text-pink-800 min-h-[44px]"
+              className="w-full text-center text-xs font-semibold text-purple-300 hover:text-white pt-1"
             >
-              ← Back to All Games
+              Back to Games
             </button>
           ) : (
             <Link
               href="/games"
-              className="block text-center text-xs font-bold text-pink-600 hover:text-pink-800 min-h-[44px] flex items-center justify-center"
+              className="block text-center text-xs font-semibold text-purple-300 hover:text-white pt-1"
             >
               ← Back to All Games
             </Link>
           )}
         </div>
       )}
-    </div>
+
+      {/* 2. COUNTDOWN OVERLAY */}
+      {gameState === 'countdown' && (
+        <div className="h-[460px] flex flex-col items-center justify-center text-center relative select-none">
+          <div className="z-10 flex flex-col items-center animate-snap-pop">
+            <span className="text-xs font-bold uppercase tracking-widest text-pink-300 mb-2">
+              Ready to Match
+            </span>
+            <span className="text-7xl font-black text-yellow-400 drop-shadow-[0_0_20px_rgba(250,204,21,0.8)]">
+              {countdownValue}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 3. PLAYING STATE */}
+      {gameState === 'playing' && (
+        <div className="space-y-3 max-w-[480px] mx-auto w-full">
+          {/* HUD: Time, Score, Target Progress Bar */}
+          <div className="bg-purple-950/80 border border-purple-700/60 rounded-2xl px-3 py-2 space-y-1.5 shadow-md">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <div>
+                <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
+                  Time
+                </span>
+                <span
+                  className={`text-lg font-black leading-none tabular-nums ${
+                    timeRemainingSeconds <= 10
+                      ? 'text-rose-400 animate-pulse'
+                      : 'text-white'
+                  }`}
+                >
+                  {timeRemainingSeconds}s
+                </span>
+              </div>
+
+              <div className="text-center">
+                <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
+                  Score
+                </span>
+                <span className="text-xl font-black leading-none tabular-nums text-yellow-400">
+                  {currentScore}
+                </span>
+              </div>
+
+              <div className="text-right">
+                <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
+                  Goal
+                </span>
+                <span className="text-sm font-black leading-none text-emerald-400">
+                  500 pts
+                </span>
+              </div>
+            </div>
+
+            {/* Goal Progress Bar */}
+            <div className="relative w-full h-2.5 bg-purple-900/80 rounded-full overflow-hidden border border-purple-700/50">
+              <div
+                style={{ width: `${scoreProgressPercent}%` }}
+                className={`h-full transition-all duration-300 rounded-full ${
+                  scoreProgressPercent >= 100
+                    ? 'bg-gradient-to-r from-emerald-400 to-green-300 shadow-[0_0_8px_#34D399]'
+                    : 'bg-gradient-to-r from-pink-500 to-yellow-400'
+                }`}
+              />
+            </div>
+          </div>
+
+          {/* Goal Reached Flash Banner */}
+          {goalReachedFlash && (
+            <div className="p-2 rounded-xl bg-emerald-500/90 text-white font-black text-center text-xs tracking-wider shadow-lg animate-bounce-subtle border border-emerald-300">
+              🎉 GOAL REACHED (500 PTS)! KEEP PLAYING FOR HIGHER SCORE!
+            </div>
+          )}
+
+          {/* Responsive Match-3 Board */}
+          <Match3Board
+            theme={sweetMatchTheme}
+            grid={displayGrid}
+            rows={7}
+            cols={7}
+            isLocked={isLocked}
+            onSwapRequest={handleSwapRequest}
+            particles={particles}
+            floatingScores={floatingScores}
+            praiseInfo={praiseInfo}
+            boardGlowColor={boardGlowColor}
+            starSweepGroup={starSweepGroup}
+            screenShakePx={screenShakePx}
+            squashingCells={squashingCells}
+            activeSwap={activeSwap}
+          />
+        </div>
+      )}
+
+      {/* 4. FINISHED STATE (Shared ResultCard) */}
+      {gameState === 'finished' && finishData && (
+        <div className="py-4">
+          <ResultCard
+            score={finishData.result.score}
+            personalBest={personalBest ?? undefined}
+            isNewPersonalBest={finishData.isNewPersonalBest}
+            isSuccess={finishData.result.success}
+            trialsRemaining={trialsRemaining}
+            onPlayAgain={handleStartGame}
+            onBackToGames={onBackToGames}
+          />
+        </div>
+      )}
+
+      {/* Paywall Sheet */}
+      <PaywallSheet
+        isOpen={showPaywall}
+        onClose={() => setShowPaywall(false)}
+      />
+
+      {/* Demo Build Tag & Free Plays Reset */}
+      <div className="flex justify-between items-center text-[10px] text-purple-400/80 pt-2 px-1">
+        <button
+          onClick={async () => {
+            await resetDemoPlays();
+            await refreshStatus();
+          }}
+          className="hover:text-purple-200 underline"
+        >
+          Reset Demo Free Plays
+        </button>
+        <span className="font-mono bg-purple-950/70 border border-purple-800/60 rounded px-1.5 py-0.5">
+          Demo build
+        </span>
+      </div>
+    </GameStage>
   );
 }
-

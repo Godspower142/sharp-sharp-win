@@ -16,6 +16,8 @@ import {
 } from '@/lib/api/demo';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { soundManager } from '@/lib/audio/SoundManager';
+import { ScreenShake } from '@/components/effects/ScreenShake';
 import {
   generatePiecePath,
   detectSlotFromPoint,
@@ -44,102 +46,22 @@ function getElapsedMs(startMs: number): number {
   return Date.now() - startMs;
 }
 
-// Web Audio API Synthesizer (Zero audio files, OFF by default)
+// Web Audio API Synthesizer (routed through shared SoundManager)
 class PuzzleAudioSynthesizer {
-  private ctx: AudioContext | null = null;
-
-  private init() {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-  }
-
   playPickup() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(360, now);
-      osc.frequency.exponentialRampToValueAtTime(540, now + 0.04);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.05);
-    } catch {}
+    soundManager.play('tap', 'puzzle-fit');
   }
 
   playSnap() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(800, now);
-      osc.frequency.exponentialRampToValueAtTime(220, now + 0.05);
-      gain.gain.setValueAtTime(0.18, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.065);
-    } catch {}
+    soundManager.play('land', 'puzzle-fit');
   }
 
   playWrong() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(140, now);
-      osc.frequency.linearRampToValueAtTime(90, now + 0.12);
-      gain.gain.setValueAtTime(0.14, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.14);
-    } catch {}
+    soundManager.play('wrong', 'puzzle-fit');
   }
 
   playWin() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
-      notes.forEach((freq, idx) => {
-        if (!this.ctx) return;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'sine';
-        const start = now + idx * 0.07;
-        osc.frequency.setValueAtTime(freq, start);
-        gain.gain.setValueAtTime(0.13, start);
-        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(start);
-        osc.stop(start + 0.38);
-      });
-    } catch {}
+    soundManager.play('win', 'puzzle-fit');
   }
 }
 
@@ -632,7 +554,8 @@ export function PuzzleFitGame({ onBackToGames }: PuzzleFitGameProps) {
           )}
 
           {/* 3D Jigsaw Board: Felt Inset Tray (400x300 viewBox) */}
-          <div className="relative rounded-2xl p-2 puzzle-board-felt border-2 border-purple-600/80 shadow-2xl overflow-hidden">
+          <ScreenShake active={errorSlot !== null} intensity="subtle">
+            <div className="relative rounded-2xl p-2 puzzle-board-felt border-2 border-purple-600/80 shadow-2xl overflow-hidden">
             <svg
               ref={boardRef}
               viewBox="0 0 400 300"
@@ -770,6 +693,7 @@ export function PuzzleFitGame({ onBackToGames }: PuzzleFitGameProps) {
               </div>
             )}
           </div>
+          </ScreenShake>
 
           {/* Piece Tray (Horizontally scrollable strip of smaller pieces) */}
           <div className="bg-purple-950/80 border border-purple-800/80 rounded-xl p-2 shadow-inner">

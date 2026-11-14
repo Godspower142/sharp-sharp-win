@@ -25,6 +25,43 @@ export interface MatchGroup {
   cells: GridPos[];
 }
 
+export interface FallItem {
+  from: GridPos;
+  to: GridPos;
+  gemType: GemType;
+}
+
+export interface RefillItem {
+  to: GridPos;
+  gemType: GemType;
+  fromRow: number;
+}
+
+export interface RemovalItem {
+  pos: GridPos;
+  gemType: GemType;
+  groupSize: number;
+}
+
+export interface CascadeTraceStep {
+  step: number;
+  matches: MatchGroup[];
+  removals: RemovalItem[];
+  falls: FallItem[];
+  refills: RefillItem[];
+  pointsEarned: number;
+  gridAfterStep: GemType[][];
+}
+
+export interface MoveTrace {
+  isValid: boolean;
+  from: GridPos;
+  to: GridPos;
+  steps: CascadeTraceStep[];
+  finalGrid: GemType[][];
+  totalPoints: number;
+}
+
 export interface CascadeStep {
   matches: MatchGroup[];
   pointsEarned: number;

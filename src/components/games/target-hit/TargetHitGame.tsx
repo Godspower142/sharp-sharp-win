@@ -17,6 +17,7 @@ import {
 } from '@/lib/api/demo';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { ParticleBurst } from '@/components/effects/ParticleBurst';
 import { TargetHitAudioSynthesizer } from './TargetHitAudio';
 import {
   calculateAccuracyDisplay,
@@ -807,20 +808,14 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
                 );
               })}
 
-              {/* Shatter Particle Bursts on Hit */}
+              {/* Shatter Particle Bursts on Hit (Tier Capped) */}
               {shatterEffects.map((shatter) => (
-                <div
+                <ParticleBurst
                   key={shatter.id}
-                  className="absolute pointer-events-none animate-shatter"
-                  style={{
-                    left: `${shatter.x}%`,
-                    top: `${shatter.y}%`,
-                    width: `${shatter.radiusPct * 2 * 100}%`,
-                    height: `${shatter.radiusPct * 2 * 100}%`,
-                  }}
-                >
-                  <div className="w-full h-full rounded-full border-2 border-yellow-300 shadow-[0_0_15px_rgba(250,204,21,0.8)]" />
-                </div>
+                  x={shatter.x}
+                  y={shatter.y}
+                  color="#FACC15"
+                />
               ))}
 
               {/* Floating Points / Miss Feedback */}

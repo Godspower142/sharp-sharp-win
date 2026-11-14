@@ -16,6 +16,8 @@ import {
 } from '@/lib/api/demo';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { soundManager } from '@/lib/audio/SoundManager';
+import { ParticleBurst } from '@/components/effects/ParticleBurst';
 
 interface LuckyDiceGameProps {
   onBackToGames?: () => void;
@@ -52,88 +54,14 @@ function getFaceRotation(face: number): { x: number; y: number } {
   }
 }
 
-// Synthesised Web Audio API (zero external audio files, OFF by default)
+// Synthesised Web Audio API (routed through shared SoundManager)
 class DiceAudioSynthesizer {
-  private ctx: AudioContext | null = null;
-
-  private init() {
-    if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (AudioCtx) {
-        this.ctx = new AudioCtx();
-      }
-    }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
-  }
-
   playClatter() {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-
-      // Create 3 short snappy clicks simulating wooden/resin dice rattling
-      for (let i = 0; i < 4; i++) {
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(240 + i * 90 + Math.random() * 60, now + i * 0.08);
-
-        gain.gain.setValueAtTime(0.12, now + i * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.05);
-
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-
-        osc.start(now + i * 0.08);
-        osc.stop(now + i * 0.08 + 0.06);
-      }
-    } catch {
-      // Audio autoplay policy fallback
-    }
+    soundManager.play('roll', 'lucky-dice');
   }
 
   playLanding(isSpecial: boolean) {
-    try {
-      this.init();
-      if (!this.ctx) return;
-      const now = this.ctx.currentTime;
-
-      // Soft solid thud
-      const thudOsc = this.ctx.createOscillator();
-      const thudGain = this.ctx.createGain();
-      thudOsc.type = 'sine';
-      thudOsc.frequency.setValueAtTime(110, now);
-      thudOsc.frequency.exponentialRampToValueAtTime(40, now + 0.12);
-      thudGain.gain.setValueAtTime(0.2, now);
-      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      thudOsc.connect(thudGain);
-      thudGain.connect(this.ctx.destination);
-      thudOsc.start(now);
-      thudOsc.stop(now + 0.13);
-
-      // If doubles, lucky 7 or 11: cheerful celebratory chime arpeggio
-      if (isSpecial) {
-        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
-        notes.forEach((freq, idx) => {
-          if (!this.ctx) return;
-          const chimeOsc = this.ctx.createOscillator();
-          const chimeGain = this.ctx.createGain();
-          chimeOsc.type = 'sine';
-          chimeOsc.frequency.setValueAtTime(freq, now + 0.08 + idx * 0.07);
-          chimeGain.gain.setValueAtTime(0.15, now + 0.08 + idx * 0.07);
-          chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08 + idx * 0.07 + 0.25);
-          chimeOsc.connect(chimeGain);
-          chimeGain.connect(this.ctx.destination);
-          chimeOsc.start(now + 0.08 + idx * 0.07);
-          chimeOsc.stop(now + 0.08 + idx * 0.07 + 0.28);
-        });
-      }
-    } catch {
-      // Audio autoplay policy fallback
-    }
+    soundManager.play(isSpecial ? 'bonus' : 'land', 'lucky-dice');
   }
 }
 
@@ -538,11 +466,12 @@ export function LuckyDiceGame({ onBackToGames }: LuckyDiceGameProps) {
 
         {/* Sparkle Burst for Doubles / Lucky 7 or 11 */}
         {isSpecialRoll && (
-          <div className="absolute inset-0 pointer-events-none flex items-center justify-center z-30">
-            <div className="animate-spark-burst text-3xl">
-              ✨🌟🎉🌟✨
-            </div>
-          </div>
+          <ParticleBurst
+            active={isSpecialRoll}
+            color="#FACC15"
+            x={50}
+            y={45}
+          />
         )}
 
         {/* Top Info Header */}

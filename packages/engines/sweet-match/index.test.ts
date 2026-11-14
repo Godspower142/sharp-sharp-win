@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { SweetMatchEngine, sweetMatchEngine } from './index';
-import { SweetMatchAction } from './types';
+import { SweetMatchEngine, sweetMatchEngine, traceMove } from './index';
+import { SweetMatchAction, GridPos } from './types';
 
 describe('SweetMatchEngine Unit Tests', () => {
   it('generates identical initial grid from identical seed', () => {
@@ -151,5 +151,78 @@ describe('SweetMatchEngine Unit Tests', () => {
     expect(engine.id).toBe('sweet-match');
     expect(engine.rulesVersion).toBe('sweet-match-v1.0');
     expect(result.score).toBe(run1.score);
+  });
+
+  it('event trace: traceMove final board and total points exactly equal engine.reduce over 500 seeded moves', () => {
+    const engine = new SweetMatchEngine();
+
+    for (let i = 0; i < 500; i++) {
+      const config = engine.createConfig(`seeded-trace-parity-${i}`);
+      const state = engine.init(config);
+
+      // Find the first valid move on this board
+      let validMove: { from: GridPos; to: GridPos } | null = null;
+      const rows = config.gridRows;
+      const cols = config.gridCols;
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (c + 1 < cols) {
+            const testGrid = state.grid.map((row) => [...row]);
+            testGrid[r][c] = state.grid[r][c + 1];
+            testGrid[r][c + 1] = state.grid[r][c];
+            if (engine.findMatches(testGrid).length > 0) {
+              validMove = { from: { r, c }, to: { r, c: c + 1 } };
+              break;
+            }
+          }
+          if (r + 1 < rows) {
+            const testGrid = state.grid.map((row) => [...row]);
+            testGrid[r][c] = state.grid[r + 1][c];
+            testGrid[r + 1][c] = state.grid[r][c];
+            if (engine.findMatches(testGrid).length > 0) {
+              validMove = { from: { r, c }, to: { r: r + 1, c } };
+              break;
+            }
+          }
+        }
+        if (validMove) break;
+      }
+
+      expect(validMove).not.toBeNull();
+      const move = validMove!;
+
+      // 1. Engine reduction
+      const reduced = engine.reduce(state, {
+        type: 'SWAP',
+        from: move.from,
+        to: move.to,
+        t: 2000,
+      });
+
+      // 2. Pure traceMove
+      const trace = traceMove(
+        state.grid,
+        move.from,
+        move.to,
+        config.seed,
+        1,
+        config
+      );
+
+      expect(trace.isValid).toBe(true);
+      expect(trace.totalPoints).toBe(reduced.score - state.score);
+      expect(trace.finalGrid).toEqual(reduced.grid);
+      expect(trace.steps.length).toBe(reduced.history[0].cascades.length);
+
+      // Verify trace step contents
+      for (let s = 0; s < trace.steps.length; s++) {
+        const step = trace.steps[s];
+        expect(step.step).toBe(s + 1);
+        expect(step.matches.length).toBeGreaterThanOrEqual(1);
+        expect(step.removals.length).toBeGreaterThanOrEqual(3);
+        expect(step.refills.length).toBe(step.removals.length);
+      }
+    }
   });
 });

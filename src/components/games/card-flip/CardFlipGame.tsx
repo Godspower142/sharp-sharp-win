@@ -15,6 +15,8 @@ import {
 } from '@/lib/api/demo';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { soundManager } from '@/lib/audio/SoundManager';
+import { vibrate } from '@/lib/haptics';
 
 interface CardFlipGameProps {
   onBackToGames?: () => void;
@@ -34,6 +36,12 @@ export function CardFlipGame({ onBackToGames }: CardFlipGameProps) {
   const [showPaywall, setShowPaywall] = useState<boolean>(false);
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => !soundManager.isMuted());
+
+  const handleToggleSound = () => {
+    const nextMuted = soundManager.toggleMute();
+    setSoundEnabled(!nextMuted);
+  };
 
   const startTimeRef = useRef<number>(0);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
@@ -80,9 +88,13 @@ export function CardFlipGame({ onBackToGames }: CardFlipGameProps) {
         setTrialsRemaining(resultData.trialsRemaining);
         setPersonalBest(resultData.personalBest);
         setGameState('finished');
+        soundManager.play('win');
+        soundManager.duckMusic();
+        vibrate('big win');
       } catch (err) {
         console.error('Error finishing demo session:', err);
         setGameState('finished');
+        soundManager.duckMusic();
       }
     },
     []
@@ -94,6 +106,15 @@ export function CardFlipGame({ onBackToGames }: CardFlipGameProps) {
       setShowPaywall(true);
       return;
     }
+
+    // User gesture initializes sound
+    await soundManager.initContext();
+    if (soundManager.isMuted()) {
+      soundManager.setMuted(false);
+      setSoundEnabled(true);
+    }
+    soundManager.play('tap');
+    vibrate('tap');
 
     try {
       setIsLoading(true);
@@ -159,6 +180,14 @@ export function CardFlipGame({ onBackToGames }: CardFlipGameProps) {
 
     // If state didn't change (e.g. anti-cheat interval rejected), ignore
     if (nextState === engineState) return;
+
+    soundManager.play('flip');
+    vibrate('tap');
+
+    if (nextState.matchedPairs > engineState.matchedPairs) {
+      soundManager.play('match');
+      vibrate('success');
+    }
 
     const updatedActions = [...actions, action];
     setActions(updatedActions);
@@ -269,6 +298,18 @@ export function CardFlipGame({ onBackToGames }: CardFlipGameProps) {
                 {personalBest !== null ? personalBest : '—'}
               </p>
             </div>
+          </div>
+
+          {/* Sound On/Off start control */}
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-label={soundEnabled ? 'Mute sound' : 'Enable sound'}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-pill bg-white/10 hover:bg-white/20 text-yellow-400 text-xs font-bold transition-colors"
+            >
+              <span>{soundEnabled ? '🔊 Sound: ON' : '🔇 Sound: OFF'}</span>
+            </button>
           </div>
 
           <div className="space-y-3 pt-2">

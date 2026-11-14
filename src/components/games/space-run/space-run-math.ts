@@ -2,7 +2,9 @@
  * Space Run 3D Perspective Projection, Interpolation & Physics Math
  */
 
+import React from 'react';
 import { LaneIndex } from '@engines/space-run/types';
+import { getSpeedMultiplierAt } from '@engines/space-run/config';
 
 export const TOTAL_LANES = 3;
 export const COURSE_DURATION_MS = 60000;
@@ -55,33 +57,114 @@ export function calculatePerspectiveX(lane: LaneIndex, progress: number): number
 }
 
 /**
- * Calculates smooth banking tilt angle (in degrees) when the ship transitions between lanes.
- * Negative angle = banking left; positive angle = banking right.
+ * Banking is permanently disabled per PRD design overhaul.
+ * Ship stays strictly upright at all times with 0 rotation, tilt, or skew.
  */
-export function calculateBankAngle(currentPos: number, targetLane: LaneIndex): number {
-  const diff = targetLane - currentPos;
-  // Max bank angle is 20 degrees
-  const angle = diff * 20;
-  return Math.max(-20, Math.min(20, angle));
+export function calculateBankAngle(..._args: unknown[]): number {
+  void _args;
+  return 0;
+}
+
+/**
+ * Returns pure horizontal translateX string for the ship.
+ * Uses CSS container query units (cqi) relative to the runway arena:
+ * - Lane 0: -36cqi (left lane center at 14%)
+ * - Lane 1: 0cqi (center lane at 50%)
+ * - Lane 2: +36cqi (right lane center at 86%)
+ * Strictly guarantees NO rotate, skew, or scale.
+ */
+export function getShipTransform(lane: LaneIndex): string {
+  const offset = lane === 0 ? '-36cqi' : lane === 2 ? '36cqi' : '0cqi';
+  return `translateX(calc(-50% + ${offset})) translateY(-50%)`;
+}
+
+/**
+ * Returns ship styling with pure translateX slide transition:
+ * 140ms ease-out, zero overshoot, zero bounce.
+ */
+export function getShipStyle(lane: LaneIndex): React.CSSProperties {
+  return {
+    left: '50%',
+    top: '82%',
+    transform: getShipTransform(lane),
+    transition: 'transform 140ms ease-out',
+    willChange: 'transform',
+  };
+}
+
+/**
+ * Audio Panning for StereoPannerNode:
+ * Left lane (-0.4), Center lane (0.0), Right lane (+0.4)
+ */
+export function getLanePan(lane: LaneIndex): number {
+  if (lane === 0) return -0.4;
+  if (lane === 2) return 0.4;
+  return 0;
+}
+
+export interface EngineLoopParams {
+  cutoffFreq: number; // Hz: increases monotonically with flight time
+  hissGain: number;   // amplitude: increases monotonically
+  sawFreq: number;    // Hz: increases monotonically
+}
+
+/**
+ * Calculates continuous engine loop audio parameters based on elapsed flight time.
+ * Engine loop pitch (sawFreq) and filter cutoff rise monotonically with speed.
+ */
+export function getEngineLoopParameters(elapsedSeconds: number): EngineLoopParams {
+  const t = Math.max(0, Math.min(60, elapsedSeconds));
+  const mult = getSpeedMultiplierAt(t * 1000);
+  const ratio = Math.max(0, Math.min(1, (mult - 1.0) / 1.0)); // 0.0 at 1.0x (0s), 1.0 at 2.0x (60s)
+  return {
+    cutoffFreq: 250 + ratio * 1550, // 250 Hz -> 1800 Hz
+    hissGain: 0.02 + ratio * 0.06,  // 0.02 -> 0.08
+    sawFreq: 55 + ratio * 35,       // 55 Hz -> 90 Hz
+  };
+}
+
+/**
+ * Keyboard input mapper for lane change.
+ * Ignores key auto-repeat while held.
+ */
+export function mapKeyboardLaneChange(
+  key: string,
+  currentLane: LaneIndex,
+  repeat: boolean
+): LaneIndex | null {
+  if (repeat) return null;
+  if (key === 'ArrowLeft' || key === 'Left' || key === 'a' || key === 'A') {
+    return Math.max(0, currentLane - 1) as LaneIndex;
+  }
+  if (key === 'ArrowRight' || key === 'Right' || key === 'd' || key === 'D') {
+    return Math.min(2, currentLane + 1) as LaneIndex;
+  }
+  return null;
+}
+
+/**
+ * Touch / gesture input mapper for lane change.
+ */
+export function mapTouchLaneChange(
+  gesture: 'tap-left' | 'tap-right' | 'swipe-left' | 'swipe-right',
+  currentLane: LaneIndex
+): LaneIndex {
+  if (gesture === 'tap-left' || gesture === 'swipe-left') {
+    return Math.max(0, currentLane - 1) as LaneIndex;
+  }
+  return Math.min(2, currentLane + 1) as LaneIndex;
 }
 
 /**
  * Checks if an obstacle passing by constitutes a "near miss".
- * A near miss occurs when an obstacle crosses the player collision zone without hitting the player,
- * and passes within 1 adjacent lane distance.
  */
 export function isNearMiss(
   playerLane: LaneIndex,
   obstacleLanes: LaneIndex[],
   progress: number
 ): boolean {
-  // Check if obstacle is right in the near-miss passing window (0.88 to 1.02)
   if (progress < 0.88 || progress > 1.04) return false;
-
-  // If player was hit, it's a crash, not a near miss
   if (obstacleLanes.includes(playerLane)) return false;
-
-  // Check if any obstacle lane is adjacent to the player's lane (distance === 1)
   return obstacleLanes.some((l) => Math.abs(l - playerLane) === 1);
 }
 
@@ -89,8 +172,6 @@ export function isNearMiss(
  * Calculates star streak stretch factor as speed ramps up.
  */
 export function calculateStarStretch(elapsedMs: number): number {
-  const speedRatio = Math.min(1, elapsedMs / COURSE_DURATION_MS);
-  // 1x at start up to 2.4x at final 60s warp speed
-  return 1 + speedRatio * 1.4;
+  const mult = getSpeedMultiplierAt(elapsedMs);
+  return 1 + (mult - 1.0) * 1.4;
 }
-

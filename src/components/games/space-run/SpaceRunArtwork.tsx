@@ -1,4 +1,5 @@
 import React from 'react';
+import { deviceTierManager } from '@/lib/perf/deviceTier';
 
 /**
  * Detailed SVG Starfighter Ship
@@ -11,8 +12,10 @@ export function ShipGraphic({
   isBoosting?: boolean;
   isBroken?: boolean;
 }) {
+  const isLowTier = deviceTierManager.getTier() === 'low';
+
   if (isBroken) {
-    // 4 Animated Debris Fragments on Crash
+    // Tier-capped Animated Debris Fragments on Crash
     return (
       <div className="relative w-16 h-16 pointer-events-none">
         {/* Cockpit shard */}
@@ -27,31 +30,32 @@ export function ShipGraphic({
             <polygon points="2,10 26,2 18,28" fill="#4338CA" stroke="#FACC15" strokeWidth="1.5" />
           </svg>
         </div>
-        {/* Right wing fragment */}
-        <div className="absolute top-6 right-0 w-8 h-8 animate-debris-3">
-          <svg viewBox="0 0 32 32" className="w-full h-full">
-            <polygon points="30,10 6,2 14,28" fill="#4338CA" stroke="#FACC15" strokeWidth="1.5" />
-          </svg>
-        </div>
-        {/* Engine core fragment */}
-        <div className="absolute bottom-0 left-5 w-6 h-6 animate-debris-4">
-          <svg viewBox="0 0 24 24" className="w-full h-full">
-            <rect x="4" y="4" width="16" height="16" rx="3" fill="#F43F5E" stroke="#FACC15" strokeWidth="1.5" />
-          </svg>
-        </div>
+        {!isLowTier && (
+          <>
+            {/* Right wing fragment */}
+            <div className="absolute top-6 right-0 w-8 h-8 animate-debris-3">
+              <svg viewBox="0 0 32 32" className="w-full h-full">
+                <polygon points="30,10 6,2 14,28" fill="#4338CA" stroke="#FACC15" strokeWidth="1.5" />
+              </svg>
+            </div>
+            {/* Engine core fragment */}
+            <div className="absolute bottom-0 left-5 w-6 h-6 animate-debris-4">
+              <svg viewBox="0 0 24 24" className="w-full h-full">
+                <rect x="4" y="4" width="16" height="16" rx="3" fill="#F43F5E" stroke="#FACC15" strokeWidth="1.5" />
+              </svg>
+            </div>
+          </>
+        )}
       </div>
     );
   }
 
   return (
     <div className="relative w-16 h-18 flex flex-col items-center pointer-events-none">
-      {/* Soft ship shadow/glow beneath */}
-      <div className="absolute -bottom-2 w-14 h-4 bg-indigo-500/25 blur-sm rounded-full" />
-
-      {/* Main Starfighter SVG */}
+      {/* Main Starfighter SVG (Crisp vector rendering without blurry filter glow) */}
       <svg
         viewBox="0 0 64 64"
-        className="w-16 h-16 drop-shadow-[0_4px_10px_rgba(99,102,241,0.5)]"
+        className="w-16 h-16"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >

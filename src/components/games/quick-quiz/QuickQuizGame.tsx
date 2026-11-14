@@ -21,6 +21,8 @@ import {
 } from '@/lib/api';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { soundManager } from '@/lib/audio/SoundManager';
+import { ScreenShake } from '@/components/effects/ScreenShake';
 
 interface QuickQuizGameProps {
   onBackToGames?: () => void;
@@ -28,9 +30,8 @@ interface QuickQuizGameProps {
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D'];
 
-// Web Audio sound synthesizer for Quick Quiz (OFF by default)
+// Web Audio sound synthesizer for Quick Quiz (routed through shared SoundManager)
 class QuickQuizAudio {
-  private ctx: AudioContext | null = null;
   public enabled: boolean = false;
 
   constructor() {
@@ -39,109 +40,32 @@ class QuickQuizAudio {
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
-    if (enabled && !this.ctx && typeof window !== 'undefined') {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext })
-          .webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
-    }
   }
 
   playTap() {
-    if (!this.enabled || !this.ctx) return;
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(440, this.ctx.currentTime);
-      gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.06);
-    } catch {}
+    if (!this.enabled) return;
+    soundManager.play('tap', 'quick-quiz');
   }
 
-  playCorrect(streak: number = 0) {
-    if (!this.enabled || !this.ctx) return;
-    try {
-      const baseFreq = 523.25 + Math.min(streak, 6) * 50; // C5 rising with streak
-      [0, 0.08].forEach((delay, i) => {
-        const osc = this.ctx!.createOscillator();
-        const gain = this.ctx!.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(
-          baseFreq * (i === 0 ? 1 : 1.25),
-          this.ctx!.currentTime + delay
-        );
-        gain.gain.setValueAtTime(0.12, this.ctx!.currentTime + delay);
-        gain.gain.exponentialRampToValueAtTime(
-          0.001,
-          this.ctx!.currentTime + delay + 0.18
-        );
-        osc.connect(gain);
-        gain.connect(this.ctx!.destination);
-        osc.start(this.ctx!.currentTime + delay);
-        osc.stop(this.ctx!.currentTime + delay + 0.18);
-      });
-    } catch {}
+  playCorrect(_streak: number = 0) {
+    void _streak;
+    if (!this.enabled) return;
+    soundManager.play('match', 'quick-quiz');
   }
 
   playWrong() {
-    if (!this.enabled || !this.ctx) return;
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(160, this.ctx.currentTime);
-      osc.frequency.exponentialRampToValueAtTime(90, this.ctx.currentTime + 0.22);
-      gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.22);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.22);
-    } catch {}
+    if (!this.enabled) return;
+    soundManager.play('wrong', 'quick-quiz');
   }
 
   playTick() {
-    if (!this.enabled || !this.ctx) return;
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, this.ctx.currentTime);
-      gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.04);
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
-      osc.start();
-      osc.stop(this.ctx.currentTime + 0.04);
-    } catch {}
+    if (!this.enabled) return;
+    soundManager.play('tick', 'quick-quiz');
   }
 
   playWin() {
-    if (!this.enabled || !this.ctx) return;
-    try {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((freq, idx) => {
-        const osc = this.ctx!.createOscillator();
-        const gain = this.ctx!.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, this.ctx!.currentTime + idx * 0.1);
-        gain.gain.setValueAtTime(0.12, this.ctx!.currentTime + idx * 0.1);
-        gain.gain.exponentialRampToValueAtTime(
-          0.001,
-          this.ctx!.currentTime + idx * 0.1 + 0.25
-        );
-        osc.connect(gain);
-        gain.connect(this.ctx!.destination);
-        osc.start(this.ctx!.currentTime + idx * 0.1);
-        osc.stop(this.ctx!.currentTime + idx * 0.1 + 0.25);
-      });
-    } catch {}
+    if (!this.enabled) return;
+    soundManager.play('win', 'quick-quiz');
   }
 }
 
@@ -895,34 +819,34 @@ export function QuickQuizGame({ onBackToGames }: QuickQuizGameProps) {
           </div>
 
           {/* Question Card (Light background with readable text >= 18px) */}
-          <div
-            className={`bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-100 flex flex-col justify-between min-h-[110px] transition-transform ${
-              shakeCard ? 'animate-shake' : ''
-            }`}
-          >
-            {/* Top row: Category chip and Difficulty badge */}
-            <div className="flex items-center justify-between pb-2">
-              <span className="bg-purple-100 text-purple-900 text-2xs font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                {currentQ.category}
-              </span>
-              <span
-                className={`text-2xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                  currentQ.difficulty === 'easy'
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : currentQ.difficulty === 'medium'
-                    ? 'bg-amber-100 text-amber-800'
-                    : 'bg-rose-100 text-rose-800'
-                }`}
-              >
-                {currentQ.difficulty}
-              </span>
-            </div>
+          <ScreenShake active={shakeCard} intensity="medium">
+            <div
+              className="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-purple-100 flex flex-col justify-between min-h-[110px] transition-transform"
+            >
+              {/* Top row: Category chip and Difficulty badge */}
+              <div className="flex items-center justify-between pb-2">
+                <span className="bg-purple-100 text-purple-900 text-2xs font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
+                  {currentQ.category}
+                </span>
+                <span
+                  className={`text-2xs font-black px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
+                    currentQ.difficulty === 'easy'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : currentQ.difficulty === 'medium'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-rose-100 text-rose-800'
+                  }`}
+                >
+                  {currentQ.difficulty}
+                </span>
+              </div>
 
-            {/* Question Text: Large readable text (>= 18px on mobile) */}
-            <h2 className="text-base sm:text-lg lg:text-xl font-black text-purple-950 leading-snug">
-              {currentQ.text}
-            </h2>
-          </div>
+              {/* Question Text: Large readable text (>= 18px on mobile) */}
+              <h2 className="text-base sm:text-lg lg:text-xl font-black text-purple-950 leading-snug">
+                {currentQ.text}
+              </h2>
+            </div>
+          </ScreenShake>
 
           {/* 4 Large Answer Buttons (>= 56px tall, lettered A-D) */}
           <div className="space-y-2">

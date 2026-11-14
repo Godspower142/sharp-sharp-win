@@ -1,22 +1,74 @@
 import React from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { notFound } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
 import { getGameById, getGames } from '@/lib/api';
 import { FreePlayBadge } from '@/components/ui/FreePlayBadge';
 import { GameCardVisual } from '@/components/games/GameCardVisual';
-import { CardFlipGame } from '@/components/games/card-flip/CardFlipGame';
-import { QuickQuizGame } from '@/components/games/quick-quiz/QuickQuizGame';
-import { GemMatchGame } from '@/components/games/gem-match/GemMatchGame';
-import { TargetHitGame } from '@/components/games/target-hit/TargetHitGame';
-import { SpaceRunGame } from '@/components/games/space-run/SpaceRunGame';
-import { SweetMatchGame } from '@/components/games/sweet-match/SweetMatchGame';
-import { FruitSmashGame } from '@/components/games/fruit-smash/FruitSmashGame';
-import { BubbleShooterGame } from '@/components/games/bubble-shooter/BubbleShooterGame';
-import { PuzzleFitGame } from '@/components/games/puzzle-fit/PuzzleFitGame';
-import { WordHuntGame } from '@/components/games/word-hunt/WordHuntGame';
-import { SpinAndWinGame } from '@/components/games/spin-and-win/SpinAndWinGame';
-import { LuckyDiceGame } from '@/components/games/lucky-dice/LuckyDiceGame';
+import { GameStage } from '@/components/games/GameStage';
+import { GameLoadingScreen } from '@/components/games/GameLoadingScreen';
+
+// Lazy-load all 12 games for maximum mobile performance & 60fps budget
+const CardFlipGame = dynamic(
+  () => import('@/components/games/card-flip/CardFlipGame').then((m) => m.CardFlipGame),
+  { loading: () => <GameLoadingScreen gameName="Card Flip" gameCategory="Memory" /> }
+);
+
+const QuickQuizGame = dynamic(
+  () => import('@/components/games/quick-quiz/QuickQuizGame').then((m) => m.QuickQuizGame),
+  { loading: () => <GameLoadingScreen gameName="Quick Quiz" gameCategory="Trivia" /> }
+);
+
+const GemMatchGame = dynamic(
+  () => import('@/components/games/gem-match/GemMatchGame').then((m) => m.GemMatchGame),
+  { loading: () => <GameLoadingScreen gameName="Gem Match" gameCategory="Match-3" /> }
+);
+
+const TargetHitGame = dynamic(
+  () => import('@/components/games/target-hit/TargetHitGame').then((m) => m.TargetHitGame),
+  { loading: () => <GameLoadingScreen gameName="Target Hit" gameCategory="Arcade" /> }
+);
+
+const SpaceRunGame = dynamic(
+  () => import('@/components/games/space-run/SpaceRunGame').then((m) => m.SpaceRunGame),
+  { loading: () => <GameLoadingScreen gameName="Space Run" gameCategory="Runner" /> }
+);
+
+const SweetMatchGame = dynamic(
+  () => import('@/components/games/sweet-match/SweetMatchGame').then((m) => m.SweetMatchGame),
+  { loading: () => <GameLoadingScreen gameName="Sweet Match" gameCategory="Match-3" /> }
+);
+
+const FruitSmashGame = dynamic(
+  () => import('@/components/games/fruit-smash/FruitSmashGame').then((m) => m.FruitSmashGame),
+  { loading: () => <GameLoadingScreen gameName="Fruit Smash" gameCategory="Match-3" /> }
+);
+
+const BubbleShooterGame = dynamic(
+  () => import('@/components/games/bubble-shooter/BubbleShooterGame').then((m) => m.BubbleShooterGame),
+  { loading: () => <GameLoadingScreen gameName="Bubble Pop" gameCategory="Arcade" /> }
+);
+
+const PuzzleFitGame = dynamic(
+  () => import('@/components/games/puzzle-fit/PuzzleFitGame').then((m) => m.PuzzleFitGame),
+  { loading: () => <GameLoadingScreen gameName="Puzzle Fit" gameCategory="Jigsaw" /> }
+);
+
+const WordHuntGame = dynamic(
+  () => import('@/components/games/word-hunt/WordHuntGame').then((m) => m.WordHuntGame),
+  { loading: () => <GameLoadingScreen gameName="Word Hunt" gameCategory="Word Puzzle" /> }
+);
+
+const SpinAndWinGame = dynamic(
+  () => import('@/components/games/spin-and-win/SpinAndWinGame').then((m) => m.SpinAndWinGame),
+  { loading: () => <GameLoadingScreen gameName="Spin & Win" gameCategory="Chance" /> }
+);
+
+const LuckyDiceGame = dynamic(
+  () => import('@/components/games/lucky-dice/LuckyDiceGame').then((m) => m.LuckyDiceGame),
+  { loading: () => <GameLoadingScreen gameName="Lucky Dice" gameCategory="Chance" /> }
+);
 
 export async function generateStaticParams() {
   const games = await getGames();
@@ -37,134 +89,196 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
     notFound();
   }
 
-  // If this is Card Flip, render the fully playable Card Flip Game!
+  // 1. Card Flip
   if (id === 'card-flip') {
     return (
-      <AppShell currentPath="/games" pageTitle="Card Flip">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Card Flip" immersive>
+        <GameStage
+          gameId="card-flip"
+          gameTitle="Card Flip"
+          gameCategory="Memory"
+          isPlayMode
+        >
           <CardFlipGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Quick Quiz, render the fully playable Quick Quiz Game!
+  // 2. Quick Quiz
   if (id === 'quick-quiz') {
     return (
-      <AppShell currentPath="/games" pageTitle="Quick Quiz">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Quick Quiz" immersive>
+        <GameStage
+          gameId="quick-quiz"
+          gameTitle="Quick Quiz"
+          gameCategory="Trivia"
+          isPlayMode
+        >
           <QuickQuizGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Gem Match, render the fully playable Gem Match Game!
+  // 3. Gem Match
   if (id === 'gem-match') {
     return (
-      <AppShell currentPath="/games" pageTitle="Gem Match">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Gem Match" immersive>
+        <GameStage
+          gameId="gem-match"
+          gameTitle="Gem Match"
+          gameCategory="Match-3"
+          isPlayMode
+        >
           <GemMatchGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Target Hit, render the fully playable Target Hit Game!
+  // 4. Target Hit
   if (id === 'target-hit') {
     return (
-      <AppShell currentPath="/games" pageTitle="Target Hit">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Target Hit" immersive>
+        <GameStage
+          gameId="target-hit"
+          gameTitle="Target Hit"
+          gameCategory="Arcade"
+          isPlayMode
+        >
           <TargetHitGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Space Run, render the fully playable Space Run Game!
+  // 5. Space Run
   if (id === 'space-run') {
     return (
-      <AppShell currentPath="/games" pageTitle="Space Run">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Space Run" immersive>
+        <GameStage
+          gameId="space-run"
+          gameTitle="Space Run"
+          gameCategory="Runner"
+          isPlayMode
+          baseWidth={360}
+        >
           <SpaceRunGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Sweet Match, render the fully playable Sweet Match Game!
+  // 6. Sweet Match
   if (id === 'sweet-match') {
     return (
-      <AppShell currentPath="/games" pageTitle="Sweet Match">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Sweet Match" immersive>
+        <GameStage
+          gameId="sweet-match"
+          gameTitle="Sweet Match"
+          gameCategory="Match-3"
+          isPlayMode
+        >
           <SweetMatchGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Fruit Smash, render the fully playable Fruit Smash Game!
+  // 7. Fruit Smash
   if (id === 'fruit-smash') {
     return (
-      <AppShell currentPath="/games" pageTitle="Fruit Smash">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Fruit Smash" immersive>
+        <GameStage
+          gameId="fruit-smash"
+          gameTitle="Fruit Smash"
+          gameCategory="Match-3"
+          isPlayMode
+        >
           <FruitSmashGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Bubble Pop / Bubble Shooter, render the fully playable Bubble Shooter Game!
+  // 8. Bubble Pop / Bubble Shooter
   if (id === 'bubble-shooter' || id === 'bubble-pop') {
     return (
-      <AppShell currentPath="/games" pageTitle="Bubble Pop">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Bubble Pop" immersive>
+        <GameStage
+          gameId="bubble-shooter"
+          gameTitle="Bubble Pop"
+          gameCategory="Arcade"
+          isPlayMode
+        >
           <BubbleShooterGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Puzzle Fit, render the fully playable Puzzle Fit Game!
+  // 9. Puzzle Fit
   if (id === 'puzzle-fit') {
     return (
-      <AppShell currentPath="/games" pageTitle="Puzzle Fit">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Puzzle Fit" immersive>
+        <GameStage
+          gameId="puzzle-fit"
+          gameTitle="Puzzle Fit"
+          gameCategory="Jigsaw"
+          isPlayMode
+          baseWidth={360}
+        >
           <PuzzleFitGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Word Hunt, render the fully playable Word Hunt Game!
+  // 10. Word Hunt
   if (id === 'word-hunt') {
     return (
-      <AppShell currentPath="/games" pageTitle="Word Hunt">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Word Hunt" immersive>
+        <GameStage
+          gameId="word-hunt"
+          gameTitle="Word Hunt"
+          gameCategory="Word Puzzle"
+          isPlayMode
+        >
           <WordHuntGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Spin & Win, render the Spin & Win Game (behind chance flag)
+  // 11. Spin & Win
   if (id === 'spin-and-win') {
     return (
-      <AppShell currentPath="/games" pageTitle="Spin & Win">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Spin & Win" immersive>
+        <GameStage
+          gameId="spin-and-win"
+          gameTitle="Spin & Win"
+          gameCategory="Chance"
+          isPlayMode
+        >
           <SpinAndWinGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
 
-  // If this is Lucky Dice, render the Lucky Dice Game (behind chance flag)
+  // 12. Lucky Dice
   if (id === 'lucky-dice') {
     return (
-      <AppShell currentPath="/games" pageTitle="Lucky Dice">
-        <div className="py-2">
+      <AppShell currentPath="/games" pageTitle="Lucky Dice" immersive>
+        <GameStage
+          gameId="lucky-dice"
+          gameTitle="Lucky Dice"
+          gameCategory="Chance"
+          isPlayMode
+        >
           <LuckyDiceGame />
-        </div>
+        </GameStage>
       </AppShell>
     );
   }
@@ -172,7 +286,6 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
   return (
     <AppShell currentPath="/games" pageTitle={game.name}>
       <div className="max-w-2xl mx-auto space-y-6">
-        {/* Back navigation */}
         <Link
           href="/games"
           className="inline-flex items-center gap-2 text-xs font-bold text-purple-700 hover:text-purple-900 min-h-[44px]"
@@ -180,7 +293,6 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
           <span>← Back to all games</span>
         </Link>
 
-        {/* Game Title & Header */}
         <div className="bg-purple-100/50 rounded-2xl p-6 border border-purple-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div
@@ -202,7 +314,6 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
           <FreePlayBadge trialsRemaining={game.trialsRemaining} />
         </div>
 
-        {/* Objective & Rules Card */}
         <div className="bg-white rounded-2xl border border-purple-100/70 p-6 shadow-2xs space-y-4">
           <div>
             <h2 className="text-sm font-bold text-purple-900 uppercase tracking-wide">
@@ -235,33 +346,6 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
             <p className="text-xs text-muted mt-1 leading-relaxed">
               {game.scoringSummary}
             </p>
-          </div>
-        </div>
-
-        {/* Actions for games currently in development */}
-        <div className="space-y-3 pt-2">
-          <div className="bg-purple-50 rounded-2xl p-4 text-center border border-purple-100">
-            <span className="text-xs uppercase font-bold text-purple-700 block">
-              In Development
-            </span>
-            <p className="text-xs text-muted mt-1">
-              {game.name} is scheduled for rollout in Milestone 3. Try our playable demos below!
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Link
-              href="/games/quick-quiz"
-              className="w-full min-h-[48px] bg-yellow-400 hover:bg-yellow-500 text-purple-950 font-black rounded-pill text-sm transition-transform active:scale-95 shadow-soft flex items-center justify-center text-center"
-            >
-              Play Quick Quiz (Demo)
-            </Link>
-            <Link
-              href="/games/card-flip"
-              className="w-full min-h-[48px] bg-purple-900 hover:bg-purple-950 text-white font-bold rounded-pill text-sm transition-transform active:scale-95 shadow-soft flex items-center justify-center text-center"
-            >
-              Play Card Flip (Demo)
-            </Link>
           </div>
         </div>
       </div>

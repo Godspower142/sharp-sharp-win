@@ -18,6 +18,7 @@ import {
 import { BubbleVisual } from './BubbleIcons';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
+import { ScreenShake } from '@/components/effects/ScreenShake';
 import { BubbleShooterAudioSynthesizer } from './BubbleShooterAudio';
 import {
   calculateTargetColumn,
@@ -825,37 +826,37 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
             </div>
 
             {/* CANNON ON RAIL: Slides horizontally to target column center with 120ms ease */}
-            <div
-              className={`absolute bottom-3 pointer-events-none z-20 transition-all duration-120 ease-out ${
-                columnFullShake && columnFullCol === targetCol ? 'animate-shake' : ''
-              }`}
-              style={{
-                left: `${((targetCol + 0.5) / GRID_COLS) * 100}%`,
-                transform: `translateX(-50%) rotate(${leanAngle}deg)`,
-              }}
-            >
-              {/* Vertical Barrel pointing straight UP */}
-              <div className="w-10 h-12 relative flex flex-col items-center justify-center mx-auto">
-                {/* Cannon metallic barrel */}
-                <div className="w-6 h-9 bg-gradient-to-b from-amber-400 via-yellow-500 to-purple-950 rounded-t-lg border-2 border-yellow-300 shadow-md absolute top-0" />
-                {/* Loaded Bubble sitting in barrel */}
-                <div className="relative z-10 top-0">
-                  {gameState !== 'animating' ? (
-                    <BubbleVisual
-                      color={engineState.currentBubble}
-                      size="md"
-                    />
-                  ) : (
-                    <div className="w-8 h-8 sm:w-9 sm:h-9" />
-                  )}
+            <ScreenShake active={columnFullShake && columnFullCol === targetCol} intensity="subtle">
+              <div
+                className="absolute bottom-3 pointer-events-none z-20 transition-all duration-120 ease-out"
+                style={{
+                  left: `${((targetCol + 0.5) / GRID_COLS) * 100}%`,
+                  transform: `translateX(-50%) rotate(${leanAngle}deg)`,
+                }}
+              >
+                {/* Vertical Barrel pointing straight UP */}
+                <div className="w-10 h-12 relative flex flex-col items-center justify-center mx-auto">
+                  {/* Cannon metallic barrel */}
+                  <div className="w-6 h-9 bg-gradient-to-b from-amber-400 via-yellow-500 to-purple-950 rounded-t-lg border-2 border-yellow-300 shadow-md absolute top-0" />
+                  {/* Loaded Bubble sitting in barrel */}
+                  <div className="relative z-10 top-0">
+                    {gameState !== 'animating' ? (
+                      <BubbleVisual
+                        color={engineState.currentBubble}
+                        size="md"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 sm:w-9 sm:h-9" />
+                    )}
+                  </div>
+                </div>
+
+                {/* Cannon Base / Mount: sliding yellow capsule carriage on rail */}
+                <div className="w-14 h-4 bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 rounded-full border-2 border-yellow-200 shadow-lg -mt-1 mx-auto flex items-center justify-center">
+                  <div className="w-6 h-1.5 bg-purple-950/70 rounded-full" />
                 </div>
               </div>
-
-              {/* Cannon Base / Mount: sliding yellow capsule carriage on rail */}
-              <div className="w-14 h-4 bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-500 rounded-full border-2 border-yellow-200 shadow-lg -mt-1 mx-auto flex items-center justify-center">
-                <div className="w-6 h-1.5 bg-purple-950/70 rounded-full" />
-              </div>
-            </div>
+            </ScreenShake>
 
             {/* Next Bubble Preview: Sits beside the rail inside the board */}
             <div className="absolute bottom-2 left-2 sm:left-2.5 flex items-center gap-1.5 bg-purple-950/90 border border-purple-800/80 rounded-xl px-2 py-1 text-center shadow-inner z-20 pointer-events-none">

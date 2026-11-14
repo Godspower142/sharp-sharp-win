@@ -5,12 +5,14 @@ export interface CourseObstacle {
   timeMs: number; // timestamp when obstacle reaches player collision line
   lanes: LaneIndex[]; // 1 or 2 blocked lanes (never all 3, always at least 1 escape lane)
   type: 'asteroid' | 'laser_barrier';
+  approachTimeMs?: number; // duration (ms) obstacle is visible from horizon to collision line
 }
 
 export interface CourseToken {
   id: number;
   timeMs: number; // timestamp when token reaches player collection line
   lane: LaneIndex;
+  approachTimeMs?: number; // duration (ms) token is visible from horizon to player
 }
 
 export interface SpaceRunConfig {
