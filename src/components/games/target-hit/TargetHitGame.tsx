@@ -92,6 +92,10 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
   const isFinishedRef = useRef<boolean>(false);
   const currentStreakRef = useRef<number>(0);
   const seenSpawnIdsRef = useRef<Set<number>>(new Set());
+  // Tracks the exact elapsed ms used for the last rendered frame — updated
+  // synchronously in the RAF tick so the click handler can use the same
+  // timestamp the engine will check against, with zero render-lag.
+  const elapsedMsRef = useRef<number>(0);
 
   const actionsRef = useRef<TargetHitAction[]>([]);
   const seedRef = useRef<string>('');
@@ -167,15 +171,14 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
     if (gameState !== 'playing' || !engineState) return;
 
     let localIsCancelled = false;
+    // Track last second so we only setState when it actually changes (saves 59/60 updates)
+    let lastSecond = -1;
 
     const tick = () => {
       if (localIsCancelled || isFinishedRef.current) return;
 
       const elapsed = Date.now() - startTimeRef.current;
-      setElapsedMs(elapsed);
-
-      const remainingSec = Math.max(0, Math.ceil((45000 - elapsed) / 1000));
-      setTimeRemainingSeconds(remainingSec);
+      elapsedMsRef.current = elapsed;
 
       // Check if 45s time expired
       if (elapsed >= 45000) {
@@ -183,6 +186,13 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
         const updated = [...actionsRef.current, finishAction];
         handleGameFinish(updated, seedRef.current);
         return;
+      }
+
+      // Throttle timer display to once per second (not 60×/sec)
+      const remainingSec = Math.max(0, Math.ceil((45000 - elapsed) / 1000));
+      if (remainingSec !== lastSecond) {
+        lastSecond = remainingSec;
+        setTimeRemainingSeconds(remainingSec);
       }
 
       // Compute current interpolated target positions
@@ -204,13 +214,15 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
             tiltDeg: pos.tiltDeg,
           });
 
-          // Play subtle spawn blip when target first becomes active
+          // Mark spawn — no synth sound (no MP3 files; oscillator fallback causes hum)
           if (!seenSpawnIdsRef.current.has(target.id)) {
             seenSpawnIdsRef.current.add(target.id);
-            audio.playSpawn(soundEnabledRef.current);
           }
         }
       }
+
+      // Single setState per frame: positions + elapsed for despawn ring
+      setElapsedMs(elapsed);
       setActiveVisualTargets(visuals);
 
       animFrameRef.current = requestAnimationFrame(tick);
@@ -300,13 +312,14 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
 
     const x = Math.max(0, Math.min(1, clientX / rect.width));
     const y = Math.max(0, Math.min(1, clientY / rect.height));
-    const elapsed = Date.now() - startTimeRef.current;
 
+    // Use the ref (written every RAF frame) so the engine checks the target
+    // position at exactly the moment it was drawn — no state-update lag.
     const action: TargetHitAction = {
       type: 'TAP',
       x,
       y,
-      t: elapsed,
+      t: elapsedMsRef.current,
     };
 
     const nextEngineState = engine.reduce(engineState, action);
@@ -437,14 +450,13 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
       : '--';
 
   return (
-    <div className="w-full max-w-md mx-auto px-2 sm:px-4 py-3 space-y-3 font-sans select-none">
-      {/* Top Header: Free Plays badge, Sound Toggle */}
-      <div className="flex items-center justify-between text-xs font-semibold px-1">
+    <div className="w-full max-w-2xl mx-auto h-[100dvh] flex flex-col px-3 pt-3 pb-3 gap-2 font-sans select-none overflow-hidden">
+      {/* Row 1: Free Plays badge + Sound Toggle */}
+      <div className="shrink-0 flex items-center justify-between text-xs font-semibold">
         <span className="bg-purple-900/90 text-yellow-300 border border-yellow-400/30 px-3 py-1 rounded-full shadow-sm flex items-center gap-1.5">
           <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
           Free plays: {trialsRemaining} left
         </span>
-
         <button
           onClick={() => setSoundEnabled((prev) => !prev)}
           className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs transition-colors border ${
@@ -459,8 +471,8 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
         </button>
       </div>
 
-      {/* Quiet Muted Row: Reset Free Plays & Demo build tag */}
-      <div className="flex items-center justify-between text-[11px] text-purple-300/70 px-1">
+      {/* Row 2: Reset link + Demo build tag */}
+      <div className="shrink-0 flex items-center justify-between text-[11px] text-purple-300/70">
         <button
           onClick={handleResetFreePlays}
           className="hover:text-yellow-300 underline underline-offset-2 transition-colors"
@@ -474,7 +486,7 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
 
       {/* 1. IDLE STATE: PRD RULES & HOW TO PLAY PANEL */}
       {gameState === 'idle' && (
-        <div className="bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border border-purple-700/60 rounded-3xl p-5 sm:p-6 text-center space-y-5 shadow-xl text-white">
+        <div className="flex-1 overflow-y-auto bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border border-purple-700/60 rounded-3xl p-5 sm:p-6 text-center space-y-5 shadow-xl text-white">
           {/* 3D Bullseye Icon */}
           <div className="w-16 h-16 mx-auto rounded-2xl bg-yellow-400/15 border border-yellow-400/30 flex items-center justify-center text-3xl shadow-inner shadow-yellow-400/10">
             🎯
@@ -572,23 +584,35 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
 
       {/* 2. COUNTDOWN OVERLAY */}
       {gameState === 'countdown' && (
-        <div className="bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border border-purple-700/60 rounded-3xl p-8 min-h-[380px] flex flex-col items-center justify-center text-center shadow-xl text-white">
-          <span className="text-xs uppercase tracking-widest text-purple-300 font-bold mb-3">
-            Get Ready
-          </span>
-          <div className="text-7xl font-black text-yellow-400 animate-target-spawn drop-shadow-[0_0_25px_rgba(250,204,21,0.6)]">
-            {countdownValue}
+        <div className="flex-1 bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border border-purple-700/60 rounded-3xl shadow-xl text-white relative overflow-hidden">
+          {/* GET READY label — pinned above centre */}
+          <div className="absolute inset-x-0 top-1/2 -translate-y-28 text-center">
+            <span className="text-xs uppercase tracking-widest text-purple-300 font-bold">
+              Get Ready
+            </span>
           </div>
-          <span className="text-xs text-purple-200 mt-4">
-            Targets move quickly — tap accurately!
-          </span>
+          {/* Countdown number — exactly at 50% / 50% */}
+          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <span
+              key={String(countdownValue)}
+              className="text-9xl font-black text-yellow-400 leading-none drop-shadow-[0_0_30px_rgba(250,204,21,0.8)]"
+            >
+              {countdownValue}
+            </span>
+          </div>
+          {/* Subtitle — pinned below centre */}
+          <div className="absolute inset-x-0 top-1/2 translate-y-16 text-center">
+            <span className="text-sm text-purple-200">
+              Targets move quickly — tap accurately!
+            </span>
+          </div>
         </div>
       )}
 
       {/* 3. PLAYING / ROUND COMPLETE STATE */}
       {(gameState === 'playing' || gameState === 'round_complete') &&
         engineState && (
-          <div className="space-y-2.5">
+          <div className="flex-1 flex flex-col gap-2.5">
             {/* HUD in One Row: Time, Hits "X / 20", Accuracy, Score */}
             <div className="bg-purple-950/90 border border-purple-800 rounded-2xl p-2.5 shadow-md grid grid-cols-4 gap-1 text-center text-white">
               {/* Time */}
@@ -646,7 +670,7 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
               onPointerDown={handleArenaPointerDown}
               data-testid="target-arena"
               style={{ touchAction: 'none' }}
-              className={`relative w-full aspect-square max-h-[380px] bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 rounded-3xl overflow-hidden border-2 border-purple-700/80 shadow-2xl cursor-crosshair select-none ${
+              className={`relative flex-1 w-full bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 rounded-3xl overflow-hidden border-2 border-purple-700/80 shadow-2xl cursor-crosshair select-none ${
                 cameraPulse ? 'animate-camera-pulse' : ''
               } ${edgeFlash ? 'animate-edge-flash' : ''}`}
             >
@@ -886,7 +910,7 @@ export function TargetHitGame({ onBackToGames }: TargetHitGameProps) {
 
       {/* 4. FINISHED / RESULT STATE */}
       {gameState === 'finished' && finishData && (
-        <div className="space-y-4">
+        <div className="flex-1 overflow-y-auto space-y-4">
           <ResultCard
             score={finishData.result.score}
             personalBest={finishData.personalBest}

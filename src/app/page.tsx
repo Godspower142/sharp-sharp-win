@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { AppShell } from '@/components/layout/AppShell';
+import { HeroGamesShowcase } from '@/components/layout/HeroGamesShowcase';
 
 export default function HomePage() {
   return (
@@ -70,18 +70,9 @@ export default function HomePage() {
               </div>
             </div>
 
-            {/* Right: 3D Controller Illustration with Gold Crown and Glowing Energy Trails */}
+            {/* Right: Dynamic 3D Arcade Games Showcase */}
             <div className="md:col-span-5 flex justify-center items-center">
-              <div className="relative w-64 h-64 sm:w-80 sm:h-80 lg:w-96 lg:h-96 flex items-center justify-center">
-                <Image
-                  src="/images/hero-controller.png"
-                  alt="3D Game Controller with Gold Crown and Energy Trails"
-                  width={440}
-                  height={500}
-                  priority
-                  className="w-full h-auto object-contain drop-shadow-[0_20px_35px_rgba(0,0,0,0.5)] transition-transform duration-300 hover:scale-105"
-                />
-              </div>
+              <HeroGamesShowcase size="large" />
             </div>
           </div>
 
@@ -147,31 +138,16 @@ export default function HomePage() {
                 <div className="font-heading font-bold text-ink text-sm sm:text-base mt-1.5 group-hover:text-purple-700 transition-colors">Tournaments</div>
               </Link>
 
-              {/* Card 3: 500K+ Players */}
+              {/* Card 3: Fast & Fluid Gameplay */}
               <div className="p-4 sm:p-6 text-center flex flex-col items-center justify-center pt-5 md:pt-6">
                 <div className="h-14 w-14 sm:h-16 sm:w-16 flex items-center justify-center mb-3">
                   <svg className="w-14 h-14 sm:w-16 sm:h-16" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                    <circle cx="15.5" cy="18" r="4.8" fill="#F59E0B" opacity="0.9" />
-                    <path
-                      d="M8.5 32C8.5 27 12 24.5 15.5 24.5C17.5 24.5 19.2 25.2 20.6 26.5C18.6 28 17.2 30.5 17 33H9.5C8.9 33 8.5 32.6 8.5 32Z"
-                      fill="#F59E0B"
-                      opacity="0.9"
-                    />
-                    <circle cx="32.5" cy="18" r="4.8" fill="#F59E0B" opacity="0.9" />
-                    <path
-                      d="M39.5 32C39.5 27 36 24.5 32.5 24.5C30.5 24.5 28.8 25.2 27.4 26.5C29.4 28 30.8 30.5 31 33H38.5C39.1 33 39.5 32.6 39.5 32Z"
-                      fill="#F59E0B"
-                      opacity="0.9"
-                    />
-                    <circle cx="24" cy="16" r="6" fill="#F59E0B" />
-                    <path
-                      d="M14.5 33C14.5 27 18.5 24 24 24C29.5 24 33.5 27 33.5 33C33.5 33.6 33.1 34 32.5 34H15.5C14.9 34 14.5 33.6 14.5 33Z"
-                      fill="#F59E0B"
-                    />
+                    <circle cx="24" cy="24" r="18" stroke="#F59E0B" strokeWidth="3" />
+                    <path d="M20 15L32 24L20 33V15Z" fill="#F59E0B" />
                   </svg>
                 </div>
-                <div className="font-heading font-black text-ink text-2xl sm:text-3xl leading-none tracking-tight">500K+</div>
-                <div className="font-heading font-bold text-ink text-sm sm:text-base mt-1.5">Players</div>
+                <div className="font-heading font-black text-ink text-2xl sm:text-3xl leading-none tracking-tight">Instant</div>
+                <div className="font-heading font-bold text-ink text-sm sm:text-base mt-1.5">No Downloads</div>
               </div>
 
               {/* Card 4: Safe & Secure */}
@@ -209,7 +185,7 @@ export default function HomePage() {
               Simple & Transparent
             </span>
             <h2 id="how-heading" className="text-xl sm:text-2xl font-black font-heading text-purple-900 mt-1">
-              How Sharp Sharp Wins Works
+              How Blizzplay Works
             </h2>
           </div>
 
@@ -228,9 +204,9 @@ export default function HomePage() {
               <div className="w-8 h-8 rounded-full bg-purple-100 text-purple-700 font-bold text-xs flex items-center justify-center mb-2.5">
                 2
               </div>
-              <h3 className="font-bold text-sm text-ink">Daily Pass</h3>
+              <h3 className="font-bold text-sm text-ink">Skill Challenges</h3>
               <p className="text-xs text-muted mt-1 leading-relaxed">
-                Continue playing with a ₦100 daily pass for a full 24 hours. No pay-to-win boosts.
+                Master game patterns, beat personal records, and prepare for daily tournaments with fair gameplay.
               </p>
             </div>
 

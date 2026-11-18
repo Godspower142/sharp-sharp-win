@@ -1,5 +1,5 @@
 /**
- * SoundManager — Unified Audio System for Sharp Sharp Wins
+ * SoundManager — Unified Audio System for Blizzplay
  *
  * Android & Mobile Optimizations:
  * - Single shared AudioContext with { latencyHint: 'interactive' } for ultra-low latency.
@@ -43,14 +43,21 @@ export const GAME_MANIFESTS: Record<string, GameSoundManifest> = {
   'card-flip': {
     gameId: 'card-flip',
     files: {
-      tap: 'tap.mp3',
-      flip: 'flip.mp3',
+      deal: 'deal.mp3',
+      'flip-up': 'flip-up.mp3',
+      'flip-back': 'flip-back.mp3',
       match: 'match.mp3',
+      mismatch: 'mismatch.mp3',
+      'match-streak': 'match-streak.mp3',
+      'time-warning-tick': 'time-warning-tick.mp3',
+      'countdown-tick': 'countdown-tick.mp3',
+      'countdown-go': 'countdown-go.mp3',
       win: 'win.mp3',
-      lose: 'lose.mp3',
-      tick: 'tick.mp3',
+      'time-up': 'time-up.mp3',
+      tap: 'tap.mp3',
       bonus: 'bonus.mp3',
     },
+    hasMusic: true,
   },
   'quick-quiz': {
     gameId: 'quick-quiz',
@@ -201,20 +208,42 @@ export const GAME_MANIFESTS: Record<string, GameSoundManifest> = {
   'spin-and-win': {
     gameId: 'spin-and-win',
     files: {
+      'wind-up': 'wind-up.mp3',
+      'peg-tick': 'peg-tick.mp3',
+      landing: 'landing.mp3',
+      'reward-badge': 'reward-badge.mp3',
+      'reward-points': 'reward-points.mp3',
+      done: 'done.mp3',
+      'ui-tap': 'ui-tap.mp3',
+      // Backwards-compatible aliases
       spin: 'wheel-spin.mp3',
       tick: 'flapper-tick.mp3',
       land: 'wheel-land.mp3',
       win: 'win.mp3',
     },
+    hasMusic: true,
   },
   'lucky-dice': {
     gameId: 'lucky-dice',
     files: {
+      'cup-shake': 'cup-shake.mp3',
+      throw: 'throw.mp3',
+      bounce: 'bounce.mp3',
+      settle: 'settle.mp3',
+      'result-tick': 'result-tick.mp3',
+      double: 'double.mp3',
+      'lucky-7-or-11': 'lucky-7-or-11.mp3',
+      'charm-collected': 'charm-collected.mp3',
+      'points-count': 'points-count.mp3',
+      done: 'done.mp3',
+      'ui-tap': 'ui-tap.mp3',
       roll: 'dice-roll.mp3',
       land: 'dice-land.mp3',
       win: 'win.mp3',
       bonus: 'big-win.mp3',
     },
+    hasMusic: true,
+    musicTrack: 'music.mp3',
   },
 };
 
@@ -355,6 +384,20 @@ export class SoundManager {
     return this.sfxGain;
   }
 
+  /**
+   * Returns true if a decoded audio file is present in the cache for this event.
+   */
+  public hasBuffer(gameId: string, event: SoundEvent): boolean {
+    return this.bufferCache.has(`${gameId}:${event}`);
+  }
+
+  /**
+   * Test helper to insert an AudioBuffer into cache for verification.
+   */
+  public setBufferForTesting(gameId: string, event: SoundEvent, buffer: AudioBuffer): void {
+    this.bufferCache.set(`${gameId}:${event}`, buffer);
+  }
+
   public getMusicGain(): GainNode | null {
     return this.musicGain;
   }
@@ -390,6 +433,10 @@ export class SoundManager {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setValueAtTime(muted ? 0 : this.masterVolume, this.ctx.currentTime);
     }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ssw:sound-mute-change', { detail: { muted } }));
+    }
   }
 
   public toggleMute(): boolean {
@@ -407,6 +454,10 @@ export class SoundManager {
     }
     if (this.musicGain && this.ctx) {
       this.musicGain.gain.setValueAtTime(muted ? 0 : this.musicVolume, this.ctx.currentTime);
+    }
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ssw:music-mute-change', { detail: { muted } }));
     }
   }
 
@@ -578,7 +629,8 @@ export class SoundManager {
         break;
       }
 
-      case 'flip': {
+      case 'flip':
+      case 'flip-up': {
         maxDuration = 0.046;
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -591,6 +643,94 @@ export class SoundManager {
         g.connect(destination);
         osc.start(t0);
         osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'flip-back': {
+        maxDuration = 0.06;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240, t0);
+        osc.frequency.exponentialRampToValueAtTime(120, t0 + 0.05);
+        g.gain.setValueAtTime(0.18, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.055);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'deal': {
+        maxDuration = 0.05;
+        const bufLen = Math.ceil(ctx.sampleRate * 0.05);
+        const buf = ctx.createBuffer(1, bufLen, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufLen; i++) data[i] = Math.random() * 2 - 1;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1500, t0);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.12, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.048);
+        src.connect(filter);
+        filter.connect(g);
+        g.connect(destination);
+        src.start(t0);
+        src.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'mismatch': {
+        maxDuration = 0.09;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(160, t0);
+        osc.frequency.exponentialRampToValueAtTime(80, t0 + 0.08);
+        g.gain.setValueAtTime(0.22, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.088);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'time-warning-tick': {
+        maxDuration = 0.04;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(980, t0);
+        osc.frequency.exponentialRampToValueAtTime(620, t0 + 0.035);
+        g.gain.setValueAtTime(0.18, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.038);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'time-up': {
+        maxDuration = 0.45;
+        [523.25, 392.0, 329.63, 261.63].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          const delay = idx * 0.09;
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          g.gain.setValueAtTime(0.2, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.15);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.16);
+        });
         break;
       }
 
@@ -722,6 +862,149 @@ export class SoundManager {
         break;
       }
 
+      case 'wind-up': {
+        maxDuration = 0.28;
+        // Rising ratchet: 5 ascending clicks
+        const clicks = [350, 420, 500, 600, 720];
+        clicks.forEach((freq, idx) => {
+          const delay = idx * 0.05;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.5, t0 + delay + 0.012);
+          g.gain.setValueAtTime(0.18, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.012);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.015);
+        });
+        break;
+      }
+
+      case 'peg-tick': {
+        maxDuration = 0.016;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(1400, t0);
+        osc.frequency.exponentialRampToValueAtTime(450, t0 + 0.012);
+        g.gain.setValueAtTime(0.2, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.012);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'landing': {
+        maxDuration = 0.45;
+        // Heavy final thud
+        const thudOsc = ctx.createOscillator();
+        const thudGain = ctx.createGain();
+        thudOsc.type = 'sine';
+        thudOsc.frequency.setValueAtTime(240, t0);
+        thudOsc.frequency.exponentialRampToValueAtTime(70, t0 + 0.05);
+        thudGain.gain.setValueAtTime(0.35, t0);
+        thudGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.05);
+        thudOsc.connect(thudGain);
+        thudGain.connect(destination);
+        thudOsc.start(t0);
+        thudOsc.stop(t0 + 0.055);
+
+        // Resonant bell in Bb major (D6 / 1174.66 Hz)
+        const bellOsc = ctx.createOscillator();
+        const bellGain = ctx.createGain();
+        bellOsc.type = 'sine';
+        bellOsc.frequency.setValueAtTime(1174.66, t0 + 0.02);
+        bellGain.gain.setValueAtTime(0.22, t0 + 0.02);
+        bellGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+        bellOsc.connect(bellGain);
+        bellGain.connect(destination);
+        bellOsc.start(t0 + 0.02);
+        bellOsc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'reward-badge': {
+        maxDuration = 0.35;
+        // Glockenspiel motif: Bb5 -> D6 -> F6
+        const glockNotes = [932.33, 1174.66, 1396.91];
+        glockNotes.forEach((freq, idx) => {
+          const delay = idx * 0.08;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          g.gain.setValueAtTime(0.24, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.16);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.17);
+        });
+        break;
+      }
+
+      case 'reward-points': {
+        maxDuration = 0.55;
+        // Warm Bb major brass stab chord
+        [233.08, 293.66, 349.23].forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, t0);
+          g.gain.setValueAtTime(0.12, t0);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0);
+          osc.stop(t0 + 0.23);
+        });
+        // Rising glockenspiel run
+        [932.33, 1174.66, 1396.91, 1864.66].forEach((freq, idx) => {
+          const delay = 0.12 + idx * 0.07;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          g.gain.setValueAtTime(0.18, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.15);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.16);
+        });
+        break;
+      }
+
+      case 'done': {
+        maxDuration = 0.75;
+        // Short brass fanfare stabs in Bb major
+        const fanfareChords = [
+          { delay: 0.0, freqs: [233.08, 293.66, 349.23], dur: 0.14 },
+          { delay: 0.15, freqs: [293.66, 349.23, 466.16], dur: 0.14 },
+          { delay: 0.32, freqs: [466.16, 587.33, 698.46, 932.33], dur: 0.38 },
+        ];
+        fanfareChords.forEach(({ delay, freqs, dur }) => {
+          freqs.forEach((freq) => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, t0 + delay);
+            g.gain.setValueAtTime(0.1, t0 + delay);
+            g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + dur);
+            osc.connect(g);
+            g.connect(destination);
+            osc.start(t0 + delay);
+            osc.stop(t0 + delay + dur + 0.01);
+          });
+        });
+        break;
+      }
+
       case 'spin': {
         maxDuration = 0.014;
         const osc = ctx.createOscillator();
@@ -747,6 +1030,158 @@ export class SoundManager {
         osc.frequency.exponentialRampToValueAtTime(80, t0 + 0.04);
         g.gain.setValueAtTime(0.3, t0);
         g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.04);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      // ── Lucky Dice Procedural Audio Events ───────────────────────────────
+
+      case 'cup-shake': {
+        maxDuration = 0.06;
+        [280, 420].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          const delay = idx * 0.02;
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          osc.frequency.exponentialRampToValueAtTime(140, t0 + delay + 0.025);
+          g.gain.setValueAtTime(0.18, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.025);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.03);
+        });
+        break;
+      }
+
+      case 'throw': {
+        maxDuration = 0.12;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(190, t0);
+        osc.frequency.exponentialRampToValueAtTime(60, t0 + 0.08);
+        g.gain.setValueAtTime(0.3, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.09);
+        break;
+      }
+
+      case 'bounce': {
+        maxDuration = 0.045;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(240, t0);
+        osc.frequency.exponentialRampToValueAtTime(95, t0 + 0.035);
+        g.gain.setValueAtTime(0.3, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.035);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'settle': {
+        maxDuration = 0.09;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(75, t0);
+        osc.frequency.exponentialRampToValueAtTime(35, t0 + 0.08);
+        g.gain.setValueAtTime(0.32, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.085);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'result-tick': {
+        maxDuration = 0.025;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(620, t0);
+        osc.frequency.exponentialRampToValueAtTime(280, t0 + 0.02);
+        g.gain.setValueAtTime(0.15, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.02);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'double': {
+        maxDuration = 0.45;
+        [207.65, 261.63, 311.13, 415.3].forEach((freq, idx) => {
+          const delay = idx * 0.045;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          g.gain.setValueAtTime(0.24, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.35);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.38);
+        });
+        break;
+      }
+
+      case 'lucky-7-or-11': {
+        maxDuration = 0.45;
+        [103.83, 130.81, 155.56, 174.61].forEach((freq, idx) => {
+          const delay = idx * 0.1;
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, t0 + delay);
+          g.gain.setValueAtTime(0.25, t0 + delay);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + delay + 0.16);
+          osc.connect(g);
+          g.connect(destination);
+          osc.start(t0 + delay);
+          osc.stop(t0 + delay + 0.18);
+        });
+        break;
+      }
+
+      case 'charm-collected': {
+        maxDuration = 0.55;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(830.61, t0);
+        g.gain.setValueAtTime(0.28, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.5);
+        osc.connect(g);
+        g.connect(destination);
+        osc.start(t0);
+        osc.stop(t0 + maxDuration);
+        break;
+      }
+
+      case 'points-count': {
+        maxDuration = 0.03;
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(520, t0);
+        osc.frequency.exponentialRampToValueAtTime(380, t0 + 0.025);
+        g.gain.setValueAtTime(0.18, t0);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.025);
         osc.connect(g);
         g.connect(destination);
         osc.start(t0);

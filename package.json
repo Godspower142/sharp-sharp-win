@@ -10,6 +10,7 @@
     "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit",
     "check:payments": "node scripts/verify-no-payments.mjs",
     "check:guard": "node scripts/guard-protected.mjs",
+    "odds:report": "node --no-warnings --experimental-strip-types scripts/odds-report.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
@@ -20,6 +21,7 @@
     "next": "16.4.5",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "server-only": "^0.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {

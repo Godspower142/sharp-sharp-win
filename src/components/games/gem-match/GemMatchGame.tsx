@@ -15,7 +15,7 @@ import {
   resetDemoPlays,
   DemoFinishResult,
 } from '@/lib/api/demo';
-import { GameStage } from '../GameStage';
+import { soundManager } from '@/lib/audio/SoundManager';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
 import {
@@ -71,8 +71,9 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Audio Toggles (Sound & Music OFF by default per prompt)
-  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
+  // Audio Toggles — SFX on, music off by default (music is synthesized oscillators).
+  // Players can toggle music with the 🎵 button.
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => !soundManager.isMuted());
   const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
 
   // Board visual state
@@ -91,9 +92,30 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
   const actionsRef = useRef<GemMatchAction[]>([]);
   const seedRef = useRef<string>('');
   const engineStateRef = useRef<GemMatchState | null>(null);
-  const sfxEnabledRef = useRef<boolean>(false);
+  const sfxEnabledRef = useRef<boolean>(!soundManager.isMuted());
   const musicEnabledRef = useRef<boolean>(false);
   const isTargetReachedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const handleSoundMute = (e: Event) => {
+      const custom = e as CustomEvent<{ muted: boolean }>;
+      const enabled = !custom.detail.muted;
+      setSfxEnabled(enabled);
+      sfxEnabledRef.current = enabled;
+    };
+    const handleMusicMute = (e: Event) => {
+      const custom = e as CustomEvent<{ muted: boolean }>;
+      const enabled = !custom.detail.muted;
+      setMusicEnabled(enabled);
+      musicEnabledRef.current = enabled;
+    };
+    window.addEventListener('ssw:sound-mute-change', handleSoundMute);
+    window.addEventListener('ssw:music-mute-change', handleMusicMute);
+    return () => {
+      window.removeEventListener('ssw:sound-mute-change', handleSoundMute);
+      window.removeEventListener('ssw:music-mute-change', handleMusicMute);
+    };
+  }, []);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -115,7 +137,7 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
     musicEnabledRef.current = musicEnabled;
     if (gameState === 'playing') {
       if (musicEnabled) {
-        void gemAudio.startMusic(true);
+        void gemAudio.startMusic();
       } else {
         gemAudio.stopMusic();
       }
@@ -222,6 +244,7 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
   // Start Game (3-2-1 Countdown)
   const handleStartGame = async () => {
     try {
+      await soundManager.initContext();
       const session = await startDemoSession('gem-match');
       if (session.trialsRemaining <= 0) {
         setShowPaywall(true);
@@ -264,7 +287,11 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
           pitchLadder.reset();
 
           startTimeRef.current = Date.now();
-          void gemAudio.startMusic(musicEnabledRef.current);
+          if (musicEnabledRef.current) {
+            void gemAudio.startMusic();
+          } else {
+            gemAudio.stopMusic();
+          }
         }
       }, 850);
     } catch (err) {
@@ -343,7 +370,7 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
             }
           },
           onSpawnParticles: (newParts) => {
-            setParticles(newParts);
+            setParticles(newParts.slice(0, 20)); // cap DOM nodes to reduce lag during cascades
             setTimeout(() => setParticles([]), 600);
           },
           onSpawnFloatingScores: (scores) => {
@@ -431,11 +458,7 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
   const remainingMoves = displayedRemainingMoves;
 
   return (
-    <GameStage
-      gameId="gem-match"
-      gameTitle="Gem Match"
-      isPlayMode={gameState === 'playing' || gameState === 'finale'}
-    >
+    <div className="w-full max-w-[480px] mx-auto flex flex-col items-center select-none py-1">
       {/* Paywall sheet when trials are exhausted */}
       <PaywallSheet
         isOpen={showPaywall}
@@ -465,10 +488,16 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
             </span>
           </div>
 
-          {/* Sound & Music Controls (OFF by default) */}
+          {/* Sound & Music Controls */}
           <div className="flex items-center justify-center gap-3 w-full">
             <button
-              onClick={() => setSfxEnabled(!sfxEnabled)}
+              type="button"
+              onClick={() => {
+                const next = !sfxEnabled;
+                setSfxEnabled(next);
+                sfxEnabledRef.current = next;
+                soundManager.setMuted(!next);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
                 sfxEnabled
                   ? 'bg-amber-500 border-amber-300 text-purple-950'
@@ -479,7 +508,13 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
               <span>Sound {sfxEnabled ? 'ON' : 'OFF'}</span>
             </button>
             <button
-              onClick={() => setMusicEnabled(!musicEnabled)}
+              type="button"
+              onClick={() => {
+                const next = !musicEnabled;
+                setMusicEnabled(next);
+                musicEnabledRef.current = next;
+                soundManager.setMusicMuted(!next);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
                 musicEnabled
                   ? 'bg-amber-500 border-amber-300 text-purple-950'
@@ -586,19 +621,52 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
                 </span>
               </div>
 
-              <div className="text-right">
-                <span className="text-[9px] uppercase tracking-wider text-amber-300/80 block">
-                  Moves Left
-                </span>
-                <span
-                  className={`text-lg font-black leading-none tabular-nums ${
-                    remainingMoves <= 5
-                      ? 'text-rose-400 animate-pulse'
-                      : 'text-white'
-                  }`}
-                >
-                  {remainingMoves} / 30
-                </span>
+              <div className="flex items-center gap-2">
+                <div className="text-right">
+                  <span className="text-[9px] uppercase tracking-wider text-amber-300/80 block">
+                    Moves Left
+                  </span>
+                  <span
+                    className={`text-lg font-black leading-none tabular-nums ${
+                      remainingMoves <= 5
+                        ? 'text-rose-400 animate-pulse'
+                        : 'text-white'
+                    }`}
+                  >
+                    {remainingMoves} / 30
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 border-l border-amber-400/30 pl-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !sfxEnabled;
+                      setSfxEnabled(next);
+                      sfxEnabledRef.current = next;
+                      soundManager.setMuted(!next);
+                    }}
+                    aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+                    className="p-1 rounded-lg bg-[#18092B]/80 border border-amber-400/40 text-amber-300 hover:text-white text-xs transition-colors"
+                  >
+                    {sfxEnabled ? '🔊' : '🔇'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !musicEnabled;
+                      setMusicEnabled(next);
+                      musicEnabledRef.current = next;
+                      soundManager.setMusicMuted(!next);
+                      if (next && gameState === 'playing') void gemAudio.startMusic();
+                      else gemAudio.stopMusic();
+                    }}
+                    aria-label={musicEnabled ? 'Mute music' : 'Enable music'}
+                    className="px-1.5 py-1 rounded-lg bg-[#18092B]/80 border border-amber-400/40 text-amber-300 hover:text-white text-[10px] font-bold transition-colors"
+                  >
+                    🎵 {musicEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -693,6 +761,7 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
             trialsRemaining={trialsRemaining}
             onPlayAgain={handleStartGame}
             onBackToGames={onBackToGames}
+            gameId="gem-match"
           />
         </div>
       )}
@@ -707,6 +776,6 @@ export function GemMatchGame({ onBackToGames }: GemMatchGameProps) {
         </button>
         <div className="text-[10px] text-purple-400/60">Demo build</div>
       </div>
-    </GameStage>
+    </div>
   );
 }

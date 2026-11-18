@@ -53,6 +53,51 @@ Every audio asset used in Sharp Sharp Wins must be documented in this table with
 | Procedural Synthesis | `unused-move-tick` (gem-match) | Built-in Web Audio API — GemMatchAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Rising crystalline tick ascending from 659 Hz upwards (+10 pts per pip finale) |
 | Procedural Synthesis | `target-reached` (gem-match) | Built-in Web Audio API — SoundManager.ts | CC0 1.0 Universal / Public Domain | Ascending crystalline major bell fanfare (1.25 s) |
 | Procedural Synthesis | `music` (gem-match) | Built-in Web Audio API — GemMatchAudio.ts | CC0 1.0 Universal / Public Domain | Calm ambient dual-sine/triangle warm pad + light pentatonic glass arpeggio loop |
+| Procedural Synthesis | `deal` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Soft paper slide per card (50 ms) |
+| Procedural Synthesis | `flip-up` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Light snap frequency upward sweep (320→680 Hz, 40 ms) |
+| Procedural Synthesis | `flip-back` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Softer felt thud (240→120 Hz, 55 ms) |
+| Procedural Synthesis | `match` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Bright chime with C-major pentatonic pitch ladder + harmonic overtone |
+| Procedural Synthesis | `mismatch` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Low soft thud downward sweep (160→80 Hz, 90 ms) |
+| Procedural Synthesis | `time-warning-tick` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Woodblock tick (980→620 Hz, 35 ms) |
+| Procedural Synthesis | `time-up` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Gentle descending mellow chime (C5→G4→E4→C4, 450 ms) |
+| Procedural Synthesis | `music` (card-flip) | Built-in Web Audio API — CardFlipAudio.ts | CC0 1.0 Universal / Public Domain | 100 BPM light upbeat marimba pluck melody + simple bass + shaker loop |
+| Procedural Synthesis | `wind-up` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Rising mechanical ratchet click train (350→720 Hz ascending, 280 ms) |
+| Procedural Synthesis | `peg-tick` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Wooden-plastic flapper snap on peg (1400→480 Hz with ±3% jitter, 15 ms) |
+| Procedural Synthesis | `landing` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Heavy mechanical landing thud (240→70 Hz) + resonant Bb major bell (1174.66 Hz D6, 420 ms) |
+| Procedural Synthesis | `reward-badge` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | 3-note glockenspiel motif in Bb major (Bb5→D6→F6, 350 ms) |
+| Procedural Synthesis | `reward-points` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Warm Bb major brass stab chord + rising glockenspiel run (550 ms) |
+| Procedural Synthesis | `done` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Celebratory Bb major brass fanfare stabs (750 ms) |
+| Procedural Synthesis | `music` (spin-and-win) | Built-in Web Audio API — SpinAndWinAudio.ts | CC0 1.0 Universal / Public Domain | 100 BPM Bb-major festive carnival loop with muted brass bass & glockenspiel accents |
+| Procedural Synthesis | `cup-shake` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Dry wooden dice rattle in leather cup with oscillating stereo panning |
+| Procedural Synthesis | `throw` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Short air whoosh (highpass noise sweep) and leather cup slap (180 ms) |
+| Procedural Synthesis | `bounce` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Solid wooden clack on felt table per actual bounce, decaying in volume & pitch, panned per die |
+| Procedural Synthesis | `settle` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Muffled felt table landing thump (75→35 Hz, 85 ms) |
+| Procedural Synthesis | `result-tick` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Tactile wood/felt tick for sum count (24 ms) |
+| Procedural Synthesis | `double` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Piano chord and shaker flourish in Ab major (Ab3-C4-Eb4-Ab4, 450 ms) |
+| Procedural Synthesis | `lucky-7-or-11` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Upright acoustic walking-bass lick in Ab major (Ab2→C3→Eb3→F3, 500 ms) |
+| Procedural Synthesis | `charm-collected` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Warm vibraphone ting in Ab major with natural tremolo (Eb5/Ab5, 600 ms) |
+| Procedural Synthesis | `points-count` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Soft swing tick ladder with ascending pentatonic intervals |
+| Procedural Synthesis | `done` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts & SoundManager.ts | CC0 1.0 Universal / Public Domain | Brief celebratory swing horn lick in Ab major (Eb4→F4→Ab4, 650 ms) |
+| Procedural Synthesis | `music` (lucky-dice) | Built-in Web Audio API — LuckyDiceAudio.ts | CC0 1.0 Universal / Public Domain | 96 BPM Ab-major medium swing loop with walking upright bass, brushed snare, and electric piano comping |
+
+| public/audio/lucky-dice/cup-shake.mp3 | `cup-shake` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Looping wooden dice shake in leather cup |
+| public/audio/lucky-dice/throw.mp3 | `throw` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 180 ms air whoosh & leather slap |
+| public/audio/lucky-dice/bounce.mp3 | `bounce` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Wooden dice clack on felt table |
+| public/audio/lucky-dice/settle.mp3 | `settle` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Muffled felt table thump |
+| public/audio/lucky-dice/result-tick.mp3 | `result-tick` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Short sum counter tick |
+| public/audio/lucky-dice/double.mp3 | `double` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Ab major piano flourish |
+| public/audio/lucky-dice/lucky-7-or-11.mp3 | `lucky-7-or-11` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Walking bass lick |
+| public/audio/lucky-dice/charm-collected.mp3 | `charm-collected` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Vibraphone ting |
+| public/audio/lucky-dice/points-count.mp3 | `points-count` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Swing points tick ladder |
+| public/audio/lucky-dice/done.mp3 | `done` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | Swing horn completion lick |
+| public/audio/lucky-dice/music.mp3 | `music` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 96 BPM medium swing loop |
+
+| public/audio/spin-and-win/wind-up.mp3 | `wind-up` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 280 ms ratchet click train |
+| public/audio/spin-and-win/peg-tick.mp3 | `peg-tick` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 15 ms flapper click |
+| public/audio/spin-and-win/landing.mp3 | `landing` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 450 ms thud + bell |
+| public/audio/spin-and-win/reward-badge.mp3 | `reward-badge` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 350 ms glockenspiel motif |
+| public/audio/spin-and-win/reward-points.mp3 | `reward-points` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 550 ms brass stab + glock run |
+| public/audio/spin-and-win/done.mp3 | `done` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 750 ms brass fanfare |
 
 | public/audio/sweet-match/swap.mp3 | `swap` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 25 ms airy tick |
 | public/audio/sweet-match/invalid-swap.mp3 | `invalid-swap` file override | TEMPLATE — no file added yet | — MUST be recorded before adding file — | 90 ms wooden bonk |

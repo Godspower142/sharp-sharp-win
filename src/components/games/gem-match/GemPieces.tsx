@@ -47,16 +47,17 @@ export function GemPiece({ type, sizePx = 44, isSparkling = false }: GemPiecePro
 
   return (
     <div
-      style={{ width: `${sizePx}px`, height: `${sizePx}px` }}
+      style={{ width: `${sizePx}px`, height: `${sizePx}px`, willChange: 'transform' }}
       className="relative flex items-center justify-center select-none"
     >
       <svg
         viewBox="0 0 64 64"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className={`w-full h-full transition-transform duration-200 filter drop-shadow-[0_4px_8px_rgba(0,0,0,0.5)] ${
-          isSparkling ? 'scale-110 drop-shadow-[0_0_12px_rgba(255,255,255,0.9)]' : ''
-        }`}
+        className={`w-full h-full ${isSparkling
+            ? 'scale-110 drop-shadow-[0_0_10px_rgba(255,255,255,0.9)] transition-transform duration-200'
+            : 'drop-shadow-sm'
+          }`}
       >
         <defs>
           {/* Specular Highlight Filter */}
@@ -307,9 +308,8 @@ export function GemPiece({ type, sizePx = 44, isSparkling = false }: GemPiecePro
 
         {/* ── Common Slow Glint / Sparkling Star Flare ── */}
         <g
-          className={`transition-opacity duration-500 pointer-events-none ${
-            isSparkling ? 'opacity-100 scale-125' : 'opacity-40 animate-pulse'
-          }`}
+          className={`transition-opacity duration-500 pointer-events-none ${isSparkling ? 'opacity-100 scale-125' : 'opacity-40 animate-pulse'
+            }`}
           style={{ transformOrigin: '22px 20px' }}
         >
           {/* 4-point Diamond Star Glint */}

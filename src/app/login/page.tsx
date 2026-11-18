@@ -1,0 +1,547 @@
+'use client';
+
+import React, { useState, useEffect, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
+import { HeroGamesShowcase } from '@/components/layout/HeroGamesShowcase';
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement | string,
+        params: {
+          sitekey: string;
+          callback: (token: string) => void;
+          'error-callback'?: () => void;
+        }
+      ) => string;
+      reset: (widgetId?: string) => void;
+      remove: (widgetId?: string) => void;
+    };
+  }
+}
+
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get('redirect') || '/';
+  const urlError = searchParams.get('error');
+  const isSignedOut = searchParams.get('signedOut') === 'true';
+
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || 'dummy-site-key';
+  const isTurnstileConfigured =
+    siteKey !== 'dummy-site-key' &&
+    siteKey !== 'your-turnstile-site-key' &&
+    siteKey.length > 5;
+
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>(() => {
+    return searchParams.get('mode') === 'signup' ? 'signup' : 'signin';
+  });
+  const [step, setStep] = useState<'email' | 'sent'>('email');
+  const [email, setEmail] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string>(() => (isTurnstileConfigured ? '' : 'mock-turnstile-token'));
+  const [loading, setLoading] = useState(false);
+  const [verifyingToken, setVerifyingToken] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(() => {
+    if (urlError === 'expired') {
+      return 'This sign-in link expired or is invalid. Please request a fresh one below.';
+    }
+    if (urlError) {
+      return decodeURIComponent(urlError);
+    }
+    return null;
+  });
+  const [infoMessage, setInfoMessage] = useState<string | null>(() => {
+    if (isSignedOut) {
+      return 'You have been safely signed out. Sign in anytime to resume playing!';
+    }
+    return null;
+  });
+  const [resendCooldown, setResendCooldown] = useState<number>(0);
+
+  const turnstileContainerRef = useRef<HTMLDivElement>(null);
+  const widgetIdRef = useRef<string | null>(null);
+
+  // Directly capture #access_token and #refresh_token from URL hash on the current page
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const hash = window.location.hash;
+    if (!hash) return;
+
+    const params = new URLSearchParams(hash.replace(/^#/, ''));
+    const errorDesc = params.get('error_description') || params.get('error');
+
+    if (errorDesc) {
+      const cleanMsg = decodeURIComponent(errorDesc).replace(/\+/g, ' ');
+      window.history.replaceState(null, '', window.location.pathname);
+      const timer = setTimeout(() => {
+        setErrorMessage(cleanMsg);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+
+    const accessToken = params.get('access_token');
+    const refreshToken = params.get('refresh_token');
+
+    if (accessToken) {
+      const timer = setTimeout(() => {
+        setVerifyingToken(true);
+      }, 0);
+
+      fetch('/api/auth/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          access_token: accessToken,
+          refresh_token: refreshToken || '',
+        }),
+      })
+        .then((res) => {
+          if (res.ok) {
+            window.location.replace(redirectTo);
+          } else {
+            setVerifyingToken(false);
+            setErrorMessage('Sign-in link expired or invalid. Please request a fresh link below.');
+            window.history.replaceState(null, '', window.location.pathname);
+          }
+        })
+        .catch(() => {
+          setVerifyingToken(false);
+          setErrorMessage('Network error completing sign-in. Please try again.');
+        });
+
+      return () => clearTimeout(timer);
+    }
+  }, [redirectTo]);
+
+  // Mount Turnstile widget if site key is configured
+  useEffect(() => {
+    if (step !== 'email') return;
+    if (!isTurnstileConfigured) return;
+
+    let isMounted = true;
+    const scriptId = 'cf-turnstile-script';
+
+    const renderWidget = () => {
+      if (!window.turnstile || !turnstileContainerRef.current || !isMounted) return;
+      try {
+        if (widgetIdRef.current) {
+          window.turnstile.remove(widgetIdRef.current);
+        }
+        widgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+          sitekey: siteKey,
+          callback: (token: string) => {
+            if (isMounted) setCaptchaToken(token);
+          },
+          'error-callback': () => {
+            if (isMounted) setErrorMessage('Security check failed. Please refresh.');
+          },
+        });
+      } catch {
+        // Safe catch
+      }
+    };
+
+    if (!document.getElementById(scriptId)) {
+      const script = document.createElement('script');
+      script.id = scriptId;
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.onload = () => renderWidget();
+      document.head.appendChild(script);
+    } else if (window.turnstile) {
+      renderWidget();
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [step, siteKey, isTurnstileConfigured]);
+
+  // Resend cooldown timer
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
+  const handleRequestCode = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setErrorMessage(null);
+    setInfoMessage(null);
+
+    const trimmedEmail = email.trim().toLowerCase();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/auth/request-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: trimmedEmail,
+          captchaToken: captchaToken || 'mock-turnstile-token',
+          mode: authMode,
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (res.status === 429) {
+          setErrorMessage(
+            data?.error?.message || 'Too many requests. Please wait a few moments before trying again.'
+          );
+        } else if (data?.error?.code === 'USER_NOT_FOUND') {
+          setErrorMessage(
+            data?.error?.message || 'No player account found with this email. Switch to Sign Up above to register!'
+          );
+        } else if (data?.error?.code === 'USER_EXISTS') {
+          setErrorMessage(
+            data?.error?.message || 'An account already exists with this email. Switch to Sign In above!'
+          );
+        } else {
+          setErrorMessage(data?.error?.message || 'Failed to send verification email. Please try again.');
+        }
+        return;
+      }
+
+      setStep('sent');
+      setResendCooldown(30);
+      setInfoMessage(
+        authMode === 'signup'
+          ? 'A confirmation link has been sent to activate your new player account.'
+          : 'A secure sign-in link has been sent to your email.'
+      );
+    } catch {
+      setErrorMessage('Network error connecting to authentication service. Please check your connection.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#13072E] text-white flex flex-col justify-between selection:bg-yellow-400 selection:text-purple-950">
+      {/* Top Brand Bar */}
+      <header className="w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-2.5 group">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-yellow-500 to-amber-300 flex items-center justify-center shadow-lg shadow-yellow-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-xl">👑</span>
+          </div>
+          <span className="font-heading font-black text-2xl tracking-tight text-white group-hover:text-yellow-400 transition-colors">
+            Blizz<span className="text-yellow-400">play</span>
+          </span>
+        </Link>
+
+        {/* Auth Mode Header Switch */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('signin');
+              setStep('email');
+              setErrorMessage(null);
+            }}
+            className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              authMode === 'signin'
+                ? 'bg-yellow-400 text-purple-950 shadow-md shadow-yellow-500/20'
+                : 'text-purple-200 hover:text-white bg-purple-900/40 border border-purple-700/50 hover:bg-purple-800/60'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthMode('signup');
+              setStep('email');
+              setErrorMessage(null);
+            }}
+            className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
+              authMode === 'signup'
+                ? 'bg-yellow-400 text-purple-950 shadow-md shadow-yellow-500/20'
+                : 'text-yellow-300 hover:text-white bg-purple-900/80 border border-yellow-400/30 hover:bg-purple-800'
+            }`}
+          >
+            Sign Up
+          </button>
+        </div>
+      </header>
+
+      {/* Main 2-Column Claude-style Hero Layout */}
+      <main className="w-full max-w-7xl mx-auto px-6 py-4 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center flex-1">
+        
+        {/* Left Column: Headline & Auth Card */}
+        <div className="lg:col-span-6 flex flex-col justify-center max-w-lg mx-auto lg:mx-0 w-full">
+          <div className="mb-6 lg:mb-8 text-center lg:text-left">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-xs font-semibold mb-4">
+              <span>⚡</span> Play 12 instant games in 60 seconds
+            </div>
+            <h1 className="font-heading font-black text-4xl sm:text-5xl text-white tracking-tight leading-tight">
+              {authMode === 'signin' ? (
+                <>
+                  Welcome Back, <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500">Sign In</span>
+                </>
+              ) : (
+                <>
+                  Create Your <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500">Player Account</span>
+                </>
+              )}
+            </h1>
+            <p className="text-purple-200/80 mt-2 text-sm sm:text-base font-normal">
+              {authMode === 'signin'
+                ? 'Sign in to access your personal best scores, daily tournament rankings, and player stats.'
+                : 'Sign up for free casual play. No password needed — we email you a secure 1-click magic link.'}
+            </p>
+          </div>
+
+          {/* Auth Card Box */}
+          <div className="bg-[#1C0D42]/90 border border-purple-600/40 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-purple-950/80 backdrop-blur-md relative overflow-hidden">
+            {/* Ambient gold glow accent */}
+            <div className="absolute -top-16 -right-16 w-36 h-36 bg-yellow-400/10 rounded-full blur-2xl pointer-events-none" />
+
+            {/* Segmented Sign In / Sign Up Tabs */}
+            <div className="flex rounded-2xl bg-purple-950/90 p-1 mb-6 border border-purple-700/60 shadow-inner">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setStep('email');
+                  setErrorMessage(null);
+                }}
+                className={`flex-1 min-h-[42px] py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  authMode === 'signin'
+                    ? 'bg-gradient-to-r from-yellow-400 to-amber-400 text-purple-950 shadow-md shadow-yellow-500/20'
+                    : 'text-purple-300 hover:text-white'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signup');
+                  setStep('email');
+                  setErrorMessage(null);
+                }}
+                className={`flex-1 min-h-[42px] py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
+                  authMode === 'signup'
+                    ? 'bg-gradient-to-r from-yellow-400 to-amber-400 text-purple-950 shadow-md shadow-yellow-500/20'
+                    : 'text-purple-300 hover:text-white'
+                }`}
+              >
+                Sign Up / Register
+              </button>
+            </div>
+
+            {errorMessage && (
+              <div className="mb-5 p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
+                <span className="text-base leading-none">⚠️</span>
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {infoMessage && (
+              <div className="mb-5 p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
+                <span className="text-base leading-none">✉️</span>
+                <span>{infoMessage}</span>
+              </div>
+            )}
+
+            {verifyingToken ? (
+              <div className="py-12 text-center space-y-4 animate-fadeIn">
+                <div className="w-14 h-14 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto shadow-lg shadow-yellow-500/20" />
+                <h3 className="font-heading font-black text-2xl text-white">Logging You In...</h3>
+                <p className="text-xs text-purple-200">Setting up your session, taking you straight to games...</p>
+              </div>
+            ) : step === 'email' ? (
+              <form onSubmit={handleRequestCode} className="space-y-4">
+                <div>
+                  <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">
+                    Enter your Email Address
+                  </label>
+                  <input
+                    id="email"
+                    type="email"
+                    required
+                    autoFocus
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="e.g. player@example.com"
+                    className="w-full h-13 px-4 rounded-xl bg-purple-950/90 border border-purple-700/80 text-white placeholder-purple-400/50 text-base focus:outline-hidden focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20 transition-all"
+                  />
+                </div>
+
+                {isTurnstileConfigured && (
+                  <div className="flex justify-center my-2">
+                    <div ref={turnstileContainerRef} />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="w-full h-13 rounded-xl bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 hover:brightness-105 active:scale-[0.99] text-purple-950 font-heading font-black text-sm uppercase tracking-wider transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-yellow-500/25 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  {loading ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-purple-950 border-t-transparent rounded-full animate-spin" />
+                      <span>{authMode === 'signin' ? 'Signing In...' : 'Creating Account...'}</span>
+                    </>
+                  ) : (
+                    <span>{authMode === 'signin' ? 'Sign In with Email →' : 'Create Free Account →'}</span>
+                  )}
+                </button>
+
+                {/* Switch between Sign In and Sign Up */}
+                <div className="pt-2 text-center">
+                  {authMode === 'signin' ? (
+                    <p className="text-xs text-purple-300">
+                      Don&apos;t have an account yet?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('signup');
+                          setErrorMessage(null);
+                        }}
+                        className="font-bold text-yellow-400 hover:text-yellow-300 underline cursor-pointer"
+                      >
+                        Sign Up Here
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-xs text-purple-300">
+                      Already have an account?{' '}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuthMode('signin');
+                          setErrorMessage(null);
+                        }}
+                        className="font-bold text-yellow-400 hover:text-yellow-300 underline cursor-pointer"
+                      >
+                        Sign In Here
+                      </button>
+                    </p>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-purple-300/70 text-center pt-1">
+                  By continuing, you agree to our{' '}
+                  <Link href="/privacy" className="underline hover:text-white transition-colors">
+                    Privacy Policy
+                  </Link>
+                  . 100% free casual play.
+                </p>
+              </form>
+            ) : (
+              <div className="space-y-5 animate-fadeIn">
+                <div className="text-center">
+                  <div className="w-16 h-16 mx-auto rounded-2xl bg-yellow-400/10 border border-yellow-400/30 flex items-center justify-center text-3xl mb-3 shadow-lg shadow-yellow-500/10 animate-bounce">
+                    📬
+                  </div>
+                  <h3 className="font-heading font-black text-2xl text-white">
+                    {authMode === 'signin' ? 'Check Your Email to Sign In' : 'Confirm Your New Account'}
+                  </h3>
+                  <p className="text-xs text-purple-200 mt-1">
+                    We sent your {authMode === 'signin' ? 'sign-in' : 'sign-up'} link to:
+                    <br />
+                    <span className="font-bold text-yellow-300 text-sm">{email}</span>
+                  </p>
+                </div>
+
+                <div className="p-4 rounded-2xl bg-purple-900/60 border border-purple-700/60 text-xs text-purple-200 space-y-3">
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-yellow-400 text-purple-950 font-bold flex items-center justify-center shrink-0 text-xs">✓</span>
+                    <span>Click the <strong>Confirm email address</strong> link in your email.</span>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <span className="w-5 h-5 rounded-full bg-yellow-400 text-purple-950 font-bold flex items-center justify-center shrink-0 text-xs">🚀</span>
+                    <span>You will be instantly verified and brought straight into the games lobby!</span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-purple-300/70 text-center font-medium">
+                  💡 Check your spam or promotions folder if you don&apos;t see it within a minute.
+                </p>
+
+                <div className="flex items-center justify-between pt-2 text-xs border-t border-purple-700/40">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('email');
+                      setErrorMessage(null);
+                    }}
+                    className="text-purple-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    ← Change email
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={resendCooldown > 0 || loading}
+                    onClick={() => handleRequestCode()}
+                    className="text-yellow-400 hover:text-yellow-300 font-semibold disabled:text-purple-400/50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                  >
+                    {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend email'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel */}
+        <div className="lg:col-span-6 relative flex flex-col items-center justify-center">
+          <div className="w-full max-w-lg bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-3xl p-6 sm:p-8 border border-purple-500/20 shadow-2xl relative overflow-hidden">
+            
+            {/* Background radial glow */}
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
+
+            {/* Dynamic 3D Arcade Games Showcase */}
+            <HeroGamesShowcase size="large" />
+
+            {/* Feature Highlights List */}
+            <div className="mt-6 pt-5 border-t border-purple-700/40 space-y-2.5 text-xs text-purple-200/90 font-medium">
+              <div className="flex items-center gap-2">
+                <span className="text-yellow-400 font-bold">✓</span>
+                <span>Instant casual gameplay right in your browser (no downloads)</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-yellow-400 font-bold">✓</span>
+                <span>Track personal best scores &amp; compete for top rank</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-yellow-400 font-bold">✓</span>
+                <span>Fast, frictionless 1-click email sign-in</span>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </main>
+
+      {/* Footer */}
+      <footer className="w-full max-w-7xl mx-auto px-6 py-6 text-center text-xs text-purple-400/60 border-t border-purple-800/30">
+        &copy; {new Date().getFullYear()} Blizzplay. All rights reserved. Virtual arcade collectibles only.
+      </footer>
+    </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#13072E] flex items-center justify-center text-purple-200 font-heading">Loading Blizzplay...</div>}>
+      <LoginForm />
+    </Suspense>
+  );
+}

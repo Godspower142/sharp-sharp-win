@@ -875,6 +875,7 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
             isNewPersonalBest={finishData.isNewPersonalBest}
             trialsRemaining={finishData.trialsRemaining}
             onPlayAgain={handleStartGame}
+            gameId="fruit-smash"
           />
 
           {/* PRD Outcome Card */}

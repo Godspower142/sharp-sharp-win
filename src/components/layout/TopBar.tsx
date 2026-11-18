@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { AccountMenu } from './AccountMenu';
 
 export interface TopBarProps {
   title?: string;
@@ -23,7 +24,7 @@ export function TopBar({ title }: TopBarProps) {
             </svg>
           </div>
           <span className="font-heading font-black text-purple-900 text-base tracking-tight">
-            Sharp Sharp <span className="text-yellow-600">Wins</span>
+            Blizz<span className="text-yellow-600">play</span>
           </span>
         </Link>
         {title && (
@@ -103,16 +104,8 @@ export function TopBar({ title }: TopBarProps) {
           <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-red-500 border border-white" />
         </button>
 
-        {/* Round Avatar */}
-        <Link
-          href="/profile"
-          className="min-h-[44px] flex items-center gap-2 pl-1 rounded-full hover:opacity-90 transition-opacity"
-          aria-label="View profile"
-        >
-          <div className="w-10 h-10 rounded-full bg-purple-900 text-yellow-400 border-2 border-white shadow-soft flex items-center justify-center font-bold text-sm">
-            DO
-          </div>
-        </Link>
+        {/* Account Menu / Sign In */}
+        <AccountMenu />
       </div>
     </header>
   );

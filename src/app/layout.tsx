@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Sharp Sharp Wins",
-  description: "Mobile-first casual gaming and skill challenges for Nigeria",
+  title: "Blizzplay",
+  description: "Mobile-first casual gaming and skill challenges",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
     statusBarStyle: "black-translucent",
-    title: "Sharp Sharp",
+    title: "Blizzplay",
   },
 };
 

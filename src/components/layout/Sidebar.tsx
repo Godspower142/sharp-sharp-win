@@ -20,7 +20,7 @@ export function Sidebar({ currentPath, className = '' }: SidebarProps) {
       aria-label="Desktop sidebar"
       className={`hidden md:flex flex-col w-64 h-screen sticky top-0 overflow-y-auto bg-purple-900 text-white p-6 border-r border-purple-950 shrink-0 select-none ${className}`}
     >
-      {/* Logo block: Big glossy golden crown directly above stacked "Sharp Sharp" (white) + "Wins" (yellow) */}
+      {/* Logo block: Big glossy golden crown directly above "Blizzplay" */}
       <div className="mb-8 text-center flex flex-col items-center">
         <Link href="/" className="group flex flex-col items-center transition-transform hover:scale-102">
           {/* Big Glossy SVG Crown */}
@@ -71,13 +71,10 @@ export function Sidebar({ currentPath, className = '' }: SidebarProps) {
             </svg>
           </div>
 
-          {/* Stacked Wordmark: Sharp Sharp (white) + Wins (yellow) - Big, Bold & Title Case */}
+          {/* Wordmark: Blizzplay */}
           <div className="text-center mt-1">
             <span className="block font-heading font-black text-2xl text-white tracking-tight leading-tight">
-              Sharp Sharp
-            </span>
-            <span className="block font-heading font-black text-2xl text-yellow-400 tracking-tight leading-tight">
-              Wins
+              Blizz<span className="text-yellow-400">play</span>
             </span>
           </div>
         </Link>

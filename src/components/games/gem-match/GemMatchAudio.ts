@@ -1,6 +1,5 @@
 import { soundManager } from '@/lib/audio/SoundManager';
 import { PitchLadder } from '../match3/pitch-ladder';
-import { deviceTierManager } from '@/lib/perf/deviceTier';
 
 /**
  * GemMatchAudioEngine — Audio manager for Gem Match.
@@ -25,18 +24,18 @@ export class GemMatchAudioEngine {
   // SFX TRIGGERS
   // ─────────────────────────────────────────────────────────────────────────
 
-  playSwap(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playSwap(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('gem-swap', 'gem-match');
   }
 
-  playInvalidSwap(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playInvalidSwap(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('invalid-swap', 'gem-match');
   }
 
-  playCrystalShatter(step: number, pieceIndexInGroup = 0, sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCrystalShatter(step: number, pieceIndexInGroup = 0, sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
 
     const ctx = soundManager.getContext();
     const dest = soundManager.getDestination();
@@ -86,13 +85,13 @@ export class GemMatchAudioEngine {
     shatter.stop(t0 + 0.035);
   }
 
-  playGroup4(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playGroup4(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('group-4', 'gem-match');
   }
 
-  playCascadeTier(step: number, sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCascadeTier(step: number, sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     this.duckMusic(0.5, 0.2);
 
     const ctx = soundManager.getContext();
@@ -123,23 +122,23 @@ export class GemMatchAudioEngine {
     setTimeout(() => this.unduckMusic(0.3), 500);
   }
 
-  playGravityLand(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playGravityLand(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     const now = performance.now();
     if (now - this.lastLandTime < 55) return;
     this.lastLandTime = now;
     soundManager.play('gravity-land', 'gem-match');
   }
 
-  playTargetReached(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playTargetReached(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     this.duckMusic(0.4, 0.3);
     soundManager.play('target-reached', 'gem-match');
     setTimeout(() => this.unduckMusic(0.4), 1300);
   }
 
-  playUnusedMoveTick(tickIndex: number, sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playUnusedMoveTick(tickIndex: number, sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
 
     const ctx = soundManager.getContext();
     const dest = soundManager.getDestination();
@@ -167,92 +166,33 @@ export class GemMatchAudioEngine {
     osc.stop(t0 + 0.15);
   }
 
-  playCountdownTick(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCountdownTick(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('countdown-tick', 'gem-match');
   }
 
-  playCountdownGo(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCountdownGo(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('countdown-go', 'gem-match');
   }
 
   playUiTap(): void {
+    if (soundManager.isMuted()) return;
     soundManager.play('ui-tap', 'gem-match');
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // MUSIC BUS — Calm ambient crystal pad + light arpeggio loop
-  // Skipped on low device tier.
+  // MUSIC BUS — Disabled for Gem Match to prevent transformer hum & lag.
+  // SFX bus remains 100% active.
   // ─────────────────────────────────────────────────────────────────────────
 
-  async startMusic(musicEnabled: boolean): Promise<void> {
-    if (!musicEnabled || this.isMusicRunning) return;
-    if (deviceTierManager.getTier() === 'low') return;
-
-    const ctx = soundManager.getContext();
-    const dest = soundManager.getDestination();
-    if (!ctx || !dest) return;
-
-    try {
-      this.isMusicRunning = true;
-      const t0 = ctx.currentTime;
-
-      // Master Gain for Music Bus
-      this.musicMasterGain = ctx.createGain();
-      this.musicMasterGain.gain.setValueAtTime(0.001, t0);
-      this.musicMasterGain.gain.exponentialRampToValueAtTime(0.12, t0 + 1.2);
-      this.musicMasterGain.connect(dest);
-
-      // Lowpass filter for warm glassy ambient pad
-      this.musicPadFilter = ctx.createBiquadFilter();
-      this.musicPadFilter.type = 'lowpass';
-      this.musicPadFilter.frequency.setValueAtTime(450, t0);
-      this.musicPadFilter.connect(this.musicMasterGain);
-
-      // 1. Lush Dual Pad Oscillators (D3 = 146.83 Hz, A3 = 220 Hz)
-      this.musicPadOsc1 = ctx.createOscillator();
-      this.musicPadOsc1.type = 'sine';
-      this.musicPadOsc1.frequency.setValueAtTime(146.83, t0);
-      this.musicPadOsc1.connect(this.musicPadFilter);
-      this.musicPadOsc1.start(t0);
-
-      this.musicPadOsc2 = ctx.createOscillator();
-      this.musicPadOsc2.type = 'triangle';
-      this.musicPadOsc2.frequency.setValueAtTime(220.0, t0);
-      this.musicPadOsc2.connect(this.musicPadFilter);
-      this.musicPadOsc2.start(t0);
-
-      // 2. Light Pentatonic Glass Arpeggio (D5, F5, G5, A5, C6)
-      const arpNotes = [587.33, 698.46, 783.99, 880.0, 1046.5, 880.0, 783.99, 698.46];
-      let stepIndex = 0;
-
-      this.musicArpInterval = setInterval(() => {
-        if (!this.isMusicRunning || !this.musicMasterGain) return;
-        const noteFreq = arpNotes[stepIndex % arpNotes.length];
-        stepIndex++;
-
-        const now = ctx.currentTime;
-        const bell = ctx.createOscillator();
-        const bg = ctx.createGain();
-        bell.type = 'sine';
-        bell.frequency.setValueAtTime(noteFreq, now);
-
-        bg.gain.setValueAtTime(0.08, now);
-        bg.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-
-        bell.connect(bg);
-        bg.connect(this.musicMasterGain);
-        bell.start(now);
-        bell.stop(now + 0.4);
-      }, 520);
-    } catch {
-      this.isMusicRunning = false;
-    }
+  async startMusic(): Promise<void> {
+    // Background oscillator music disabled to eliminate the continuous high/humming tone
+    this.stopMusic();
+    return;
   }
 
   stopMusic(): void {
-    if (!this.isMusicRunning) return;
     this.isMusicRunning = false;
 
     if (this.musicArpInterval) {
@@ -265,26 +205,25 @@ export class GemMatchAudioEngine {
       try {
         const t0 = ctx.currentTime;
         this.musicMasterGain.gain.setValueAtTime(this.musicMasterGain.gain.value, t0);
-        this.musicMasterGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
-        setTimeout(() => {
-          try {
-            this.musicPadOsc1?.stop();
-            this.musicPadOsc1?.disconnect();
-            this.musicPadOsc2?.stop();
-            this.musicPadOsc2?.disconnect();
-            this.musicMasterGain?.disconnect();
-          } catch {
-            // Ignore teardown race
-          }
-          this.musicPadOsc1 = null;
-          this.musicPadOsc2 = null;
-          this.musicMasterGain = null;
-          this.musicPadFilter = null;
-        }, 420);
+        this.musicMasterGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.1);
       } catch {
         // Safe exit
       }
     }
+    try {
+      this.musicPadOsc1?.stop();
+      this.musicPadOsc1?.disconnect();
+      this.musicPadOsc2?.stop();
+      this.musicPadOsc2?.disconnect();
+      this.musicMasterGain?.disconnect();
+      this.musicPadFilter?.disconnect();
+    } catch {
+      // Ignore teardown race
+    }
+    this.musicPadOsc1 = null;
+    this.musicPadOsc2 = null;
+    this.musicMasterGain = null;
+    this.musicPadFilter = null;
   }
 
   private duckMusic(duckLevel = 0.5, fadeTimeSec = 0.15): void {

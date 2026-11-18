@@ -20,18 +20,18 @@ export class SweetMatchAudioEngine {
   // SFX TRIGGERS
   // ─────────────────────────────────────────────────────────────────────────
 
-  playSwap(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playSwap(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('swap', 'sweet-match');
   }
 
-  playInvalidSwap(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playInvalidSwap(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('invalid-swap', 'sweet-match');
   }
 
-  playMatchPop(step: number, pieceIndexInGroup = 0, sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playMatchPop(step: number, pieceIndexInGroup = 0, sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
 
     // Use synthesized glass chime at exact pitch ladder frequency
     const ctx = soundManager.getContext();
@@ -70,13 +70,13 @@ export class SweetMatchAudioEngine {
     chime.stop(t0 + 0.17);
   }
 
-  playGroup4(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playGroup4(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('group-4', 'sweet-match');
   }
 
-  playCascadeTier(step: number, sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCascadeTier(step: number, sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     // Duck music 6 dB under big cascade stingers
     this.duckMusic(0.5, 0.2);
     const tier = Math.min(6, Math.max(2, step));
@@ -84,8 +84,8 @@ export class SweetMatchAudioEngine {
     setTimeout(() => this.unduckMusic(0.3), 480);
   }
 
-  playGravityLand(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playGravityLand(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     // Rate limit landing ticks to max 1 per 55ms
     const now = performance.now();
     if (now - this.lastLandTime < 55) return;
@@ -93,41 +93,42 @@ export class SweetMatchAudioEngine {
     soundManager.play('gravity-land', 'sweet-match');
   }
 
-  playGoalReached(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playGoalReached(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     this.duckMusic(0.4, 0.3);
     soundManager.play('goal-reached', 'sweet-match');
     setTimeout(() => this.unduckMusic(0.4), 1300);
   }
 
-  playTimeWarning(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playTimeWarning(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('time-warning', 'sweet-match');
   }
 
-  playWin(sfxEnabled: boolean): void {
+  playWin(sfxEnabled = true): void {
     this.stopMusic(0.4);
-    if (!sfxEnabled) return;
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('win', 'sweet-match');
   }
 
-  playLose(sfxEnabled: boolean): void {
+  playLose(sfxEnabled = true): void {
     this.stopMusic(0.4);
-    if (!sfxEnabled) return;
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('lose', 'sweet-match');
   }
 
-  playCountdownTick(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCountdownTick(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('countdown-tick', 'sweet-match');
   }
 
-  playCountdownGo(sfxEnabled: boolean): void {
-    if (!sfxEnabled) return;
+  playCountdownGo(sfxEnabled = true): void {
+    if (!sfxEnabled || soundManager.isMuted()) return;
     soundManager.play('countdown-go', 'sweet-match');
   }
 
   playUiTap(): void {
+    if (soundManager.isMuted()) return;
     soundManager.play('ui-tap', 'sweet-match');
   }
 
@@ -136,8 +137,8 @@ export class SweetMatchAudioEngine {
   // Skipped on low device tier.
   // ─────────────────────────────────────────────────────────────────────────
 
-  async startMusic(musicEnabled: boolean): Promise<void> {
-    if (!musicEnabled || this.isMusicRunning) return;
+  async startMusic(musicEnabled = true): Promise<void> {
+    if (!musicEnabled || soundManager.isMusicMuted() || this.isMusicRunning) return;
 
     // Skip music on low device tier
     if (deviceTierManager.getTier() === 'low') return;

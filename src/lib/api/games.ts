@@ -195,9 +195,9 @@ const REAL_FACTS: FeatureFact[] = [
     iconType: 'tournaments',
   },
   {
-    label: 'Players',
-    value: '500K+',
-    description: '500K+ Players',
+    label: 'Instant',
+    value: '60 FPS',
+    description: 'Instant Play',
     iconType: 'players',
   },
   {

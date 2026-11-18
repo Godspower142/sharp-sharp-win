@@ -1,10 +1,19 @@
 'use client';
 
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useRef, useState, useCallback, useSyncExternalStore } from 'react';
 import { useRouter } from 'next/navigation';
 import { soundManager } from '@/lib/audio/SoundManager';
 import { calculateStageScale, StageScaleResult } from './game-stage-math';
 import { deviceTierManager, DeviceTier } from '@/lib/perf/deviceTier';
+
+const subscribeFullscreen = () => () => {};
+const getFullscreenSnapshot = () =>
+  typeof document !== 'undefined' &&
+  !!(
+    document.fullscreenEnabled ||
+    (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled
+  );
+const getFullscreenServerSnapshot = () => false;
 
 export interface GameStageProps {
   gameId: string;
@@ -39,15 +48,24 @@ export function GameStage({
   // Audio mute state
   const [isMuted, setIsMuted] = useState<boolean>(() => soundManager.isMuted());
 
+  useEffect(() => {
+    const handleMuteChange = (e: Event) => {
+      const custom = e as CustomEvent<{ muted: boolean }>;
+      setIsMuted(custom.detail.muted);
+    };
+    window.addEventListener('ssw:sound-mute-change', handleMuteChange);
+    return () => {
+      window.removeEventListener('ssw:sound-mute-change', handleMuteChange);
+    };
+  }, []);
+
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [fullscreenSupported] = useState<boolean>(() => {
-    if (typeof document === 'undefined') return false;
-    return !!(
-      document.fullscreenEnabled ||
-      (document as unknown as { webkitFullscreenEnabled?: boolean }).webkitFullscreenEnabled
-    );
-  });
+  const fullscreenSupported = useSyncExternalStore(
+    subscribeFullscreen,
+    getFullscreenSnapshot,
+    getFullscreenServerSnapshot
+  );
 
   // Quit modal confirmation (triggered by UI back button or Android hardware back button)
   const [showQuitConfirm, setShowQuitConfirm] = useState<boolean>(false);
@@ -59,7 +77,7 @@ export function GameStage({
   const [memoryMb, setMemoryMb] = useState<number | null>(null);
   const [showDevPerfPanel, setShowDevPerfPanel] = useState<boolean>(false);
 
-  // Responsive scale dimensions initialized with current viewport
+  // Responsive scale dimensions — initial value computed from viewport without calling setState inside effect
   const [scaleResult, setScaleResult] = useState<StageScaleResult>(() => {
     if (typeof window === 'undefined') {
       return {
@@ -73,7 +91,6 @@ export function GameStage({
     const vp = window.visualViewport;
     const vpW = vp ? Math.round(vp.width) : window.innerWidth;
     const vpH = vp ? Math.round(vp.height) : window.innerHeight;
-
     return calculateStageScale(vpW, vpH, {
       baseWidth,
       baseHeight,
@@ -103,6 +120,7 @@ export function GameStage({
   }, [baseWidth, baseHeight, maxDesktopWidth]);
 
   useEffect(() => {
+    // Register resize and visualViewport listeners to keep viewport scale driven reactively
     window.addEventListener('resize', updateScale);
     if (window.visualViewport) {
       window.visualViewport.addEventListener('resize', updateScale);
@@ -263,7 +281,7 @@ export function GameStage({
 
   const isDemoToolsEnabled =
     typeof process !== 'undefined' &&
-    (process.env.NEXT_PUBLIC_DEMO_TOOLS === 'true' || process.env.NODE_ENV === 'development');
+    process.env.NEXT_PUBLIC_DEMO_TOOLS === 'true';
 
   return (
     <div
@@ -308,7 +326,7 @@ export function GameStage({
               {gameTitle}
             </h1>
             {gameCategory && (
-              <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-pill border border-yellow-400/30">
+              <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider text-yellow-400 bg-yellow-400/10 px-2 py-0.5 rounded-pill border border-yellow-400/30 whitespace-nowrap shrink-0">
                 {gameCategory}
               </span>
             )}

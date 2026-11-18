@@ -1,15 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
-import {
-  getLeaderboard,
-  getLeaderboardSync,
-  getGames,
-  getFilteredGames,
-  LeaderboardEntry,
-  GameSummary,
-} from '@/lib/api';
+import { getGames, getFilteredGames, type LeaderboardEntry, type GameSummary } from '@/lib/api';
 import { LeaderboardRow } from '@/components/leaderboard/LeaderboardRow';
 
 type Period = 'weekly' | 'monthly' | 'allTime';
@@ -17,11 +10,10 @@ type Period = 'weekly' | 'monthly' | 'allTime';
 export default function LeaderboardPage() {
   const [period, setPeriod] = useState<Period>('weekly');
   const [gameFilter, setGameFilter] = useState<string>('all');
-  const [entries, setEntries] = useState<LeaderboardEntry[]>(() =>
-    getLeaderboardSync('weekly', 'all')
-  );
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [games, setGames] = useState<GameSummary[]>(getFilteredGames);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
   useEffect(() => {
     async function initGames() {
@@ -31,33 +23,47 @@ export default function LeaderboardPage() {
     initGames();
   }, []);
 
-  useEffect(() => {
-    async function loadBoard() {
-      setIsLoading(true);
-      const data = await getLeaderboard(period, gameFilter);
-      setEntries(data);
+  const loadBoard = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const params = new URLSearchParams({ period, gameId: gameFilter });
+      const res = await fetch(`/api/leaderboard?${params.toString()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const json = await res.json();
+        setEntries(json.entries || []);
+        setCurrentUserId(json.currentUserId || null);
+      }
+    } catch {
+      setEntries([]);
+    } finally {
       setIsLoading(false);
     }
-    loadBoard();
   }, [period, gameFilter]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function run() {
+      if (!cancelled) {
+        await loadBoard();
+      }
+    }
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [loadBoard]);
 
   return (
     <AppShell currentPath="/leaderboard" pageTitle="Leaderboard">
       <div className="space-y-6 max-w-3xl mx-auto">
-        {/* Header & Sample data tag */}
+        {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-black font-heading text-purple-900 tracking-tight">
-                Leaderboard
-              </h1>
-              {/* Small "Sample data" tag per prompt */}
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-900 px-2 py-0.5 rounded-pill border border-purple-200">
-                Sample data
-              </span>
-            </div>
+            <h1 className="text-2xl sm:text-3xl font-black font-heading text-purple-900 tracking-tight">
+              Leaderboard
+            </h1>
             <p className="text-xs text-muted mt-1">
-              Top scores from verified sessions. Personal bests and achievements only.
+              Real scores from verified sessions — updated live.
             </p>
           </div>
 
@@ -82,7 +88,7 @@ export default function LeaderboardPage() {
           </div>
         </div>
 
-        {/* Period tabs (Weekly, Monthly, All Time) */}
+        {/* Period tabs */}
         <div
           role="tablist"
           aria-label="Leaderboard timeframe"
@@ -114,7 +120,7 @@ export default function LeaderboardPage() {
           })}
         </div>
 
-        {/* Leaderboard Table / Rows */}
+        {/* Leaderboard Table */}
         <div className="space-y-2.5">
           {isLoading ? (
             <div className="space-y-2.5">
@@ -123,8 +129,14 @@ export default function LeaderboardPage() {
               ))}
             </div>
           ) : entries.length === 0 ? (
-            <div className="text-center py-12 bg-purple-50/50 rounded-2xl border border-purple-100">
-              <p className="text-sm text-muted">No leaderboard scores recorded for this period yet.</p>
+            <div className="text-center py-16 bg-purple-50/50 rounded-2xl border border-purple-100 space-y-3">
+              <div className="w-14 h-14 mx-auto rounded-full bg-purple-100 flex items-center justify-center text-2xl">
+                🏆
+              </div>
+              <p className="text-base font-bold text-purple-900">No scores yet — be the first!</p>
+              <p className="text-xs text-muted max-w-xs mx-auto">
+                Play a game to have your score appear here on the live leaderboard.
+              </p>
             </div>
           ) : (
             entries.map((entry) => (
@@ -133,20 +145,19 @@ export default function LeaderboardPage() {
                 rank={entry.rank}
                 displayName={entry.displayName}
                 score={entry.score}
-                isCurrentUser={entry.isCurrentUser}
+                isCurrentUser={entry.isCurrentUser || entry.userId === currentUserId}
               />
             ))
           )}
         </div>
 
-        {/* Footer honesty notice */}
+        {/* Footer */}
         <div className="text-center pt-4">
           <p className="text-[11px] text-muted leading-relaxed">
-            All ranks displayed are based on verified game replay logs. Free official championship attempts unlock in Phase 3.
+            Rankings are based on verified game sessions. Scores update in real time.
           </p>
         </div>
       </div>
     </AppShell>
   );
 }
-

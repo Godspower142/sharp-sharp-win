@@ -57,7 +57,7 @@ interface FloatingScore {
 
 export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
   const [gameState, setGameState] = useState<
-    'idle' | 'playing' | 'animating' | 'cleared' | 'out_of_shots' | 'finished'
+    'idle' | 'playing' | 'animating' | 'cleared' | 'out_of_shots' | 'column_overflow' | 'finished'
   >('idle');
   const [engineState, setEngineState] = useState<BubbleShooterState | null>(null);
   const [seed, setSeed] = useState<string>('');
@@ -230,14 +230,29 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
       // Call the engine's OWN placement function directly
       const landing = engine.calculateLandingPosition(engineState.grid, clampedCol);
       if (!landing) {
-        // Column is completely full: show short shake and Column full hint, do not fire
+        // Column is completely full — this is a board-locked game-over condition.
+        // Show the locked overlay for 1.5s then submit the score.
         setColumnFullShake(true);
         setColumnFullCol(clampedCol);
-        setLastFeedback('Column full');
+        setLastFeedback('Board locked!');
+        setGameState('column_overflow');
         setTimeout(() => {
           setColumnFullShake(false);
           setColumnFullCol(null);
         }, 400);
+
+        // Build a FINISH action so the engine records the final state
+        const t = getElapsedMs(startTimeRef.current);
+        const finishAction: BubbleShooterAction = { type: 'FINISH', t };
+        const finalState = engine.reduce(engineState, finishAction);
+        setEngineState(finalState);
+        const finalActions = [...actionsRef.current, finishAction];
+        setActions(finalActions);
+        actionsRef.current = finalActions;
+
+        setTimeout(() => {
+          finishGame(finalState, finalActions);
+        }, 1800);
         return;
       }
 
@@ -341,7 +356,7 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
         }
       }, 180);
     },
-    [gameState, engineState, soundEnabled, handleShotCompletion]
+    [gameState, engineState, soundEnabled, handleShotCompletion, finishGame]
   );
 
   const handleConfirmQuit = () => {
@@ -659,7 +674,7 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
             onPointerCancel={handlePointerCancel}
             style={{ touchAction: 'none' }}
             className={`relative w-full max-w-[340px] mx-auto bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border-2 border-purple-700/80 rounded-3xl p-2 sm:p-2.5 pb-20 shadow-2xl overflow-hidden cursor-crosshair select-none touch-none transition-all ${
-              gameState === 'out_of_shots' ? 'opacity-60 grayscale-[30%]' : ''
+              gameState === 'out_of_shots' || gameState === 'column_overflow' ? 'opacity-60 grayscale-[30%]' : ''
             }`}
           >
             {/* Target Column Highlight Beam */}
@@ -820,6 +835,18 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
               </div>
             )}
 
+            {/* Board Locked Banner — shown when a column overflows (game-over) */}
+            {gameState === 'column_overflow' && (
+              <div className="absolute inset-0 bg-rose-950/90 backdrop-blur-xs flex flex-col items-center justify-center z-50 animate-fade-in">
+                <div className="text-2xl font-black text-rose-300 drop-shadow-lg text-center">
+                  Board Locked!
+                </div>
+                <div className="text-sm text-rose-200 mt-1 text-center px-4">
+                  A column reached the top — submitting your score.
+                </div>
+              </div>
+            )}
+
             {/* Horizontal Rail at bottom of board */}
             <div className="absolute bottom-5 left-3 right-3 h-3 bg-gradient-to-r from-purple-950 via-yellow-400/25 to-purple-950 border border-yellow-400/40 rounded-full shadow-inner pointer-events-none z-10 flex items-center px-1">
               <div className="w-full h-1 bg-gradient-to-r from-yellow-500/10 via-yellow-400/50 to-yellow-500/10 rounded-full shadow-[0_0_6px_rgba(250,204,21,0.5)]" />
@@ -900,6 +927,7 @@ export function BubbleShooterGame({ onBackToGames }: BubbleShooterGameProps) {
             }
             trialsRemaining={trialsRemaining}
             onPlayAgain={handleStartGame}
+            gameId="bubble-shooter"
           />
         </div>
       )}

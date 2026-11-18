@@ -1,12 +1,12 @@
 /**
- * Service Worker — Sharp Sharp Wins (Offline Cache & Data Saver)
+ * Service Worker — Blizzplay (Offline Cache & Data Saver)
  *
  * Caches app shell, static assets, images, and audio on first play so replay sessions use no data.
  * EXCLUDES all API routes (/api/**), session calls, score submissions, play counts,
  * and pass routes to guarantee zero stale states.
  */
 
-const CACHE_NAME = 'ssw-assets-v2';
+const CACHE_NAME = 'blizzplay-assets-v2';
 
 const STATIC_PRECACHE = [
   '/',

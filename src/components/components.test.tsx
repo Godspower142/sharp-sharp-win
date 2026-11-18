@@ -136,7 +136,7 @@ describe('Milestone 2 Design System Components', () => {
         />
       );
       expect(screen.getByText('850')).toBeDefined();
-      expect(screen.getByText(/Personal best:/)).toBeDefined();
+      expect(screen.getByText(/Your best:/)).toBeDefined();
       expect(screen.getByText('920')).toBeDefined();
       expect(screen.getByText(/Badge Unlocked: Quick Thinker/)).toBeDefined();
       expect(screen.getByText('2 free plays left')).toBeDefined();
@@ -151,7 +151,7 @@ describe('Milestone 2 Design System Components', () => {
           trialsRemaining={1}
         />
       );
-      expect(screen.getByText(/New Personal Best!/)).toBeDefined();
+      expect(screen.getByText(/New personal best/)).toBeDefined();
     });
   });
 

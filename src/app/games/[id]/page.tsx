@@ -141,14 +141,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
   if (id === 'target-hit') {
     return (
       <AppShell currentPath="/games" pageTitle="Target Hit" immersive>
-        <GameStage
-          gameId="target-hit"
-          gameTitle="Target Hit"
-          gameCategory="Arcade"
-          isPlayMode
-        >
-          <TargetHitGame />
-        </GameStage>
+        <TargetHitGame />
       </AppShell>
     );
   }
@@ -267,6 +260,15 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
     );
   }
 
+  // 4. Target Hit
+  if (id === 'target-hit') {
+    return (
+      <AppShell currentPath="/games" pageTitle="Target Hit" immersive>
+        <TargetHitGame />
+      </AppShell>
+    );
+  }
+
   // 12. Lucky Dice
   if (id === 'lucky-dice') {
     return (
@@ -276,6 +278,7 @@ export default async function GameDetailPage({ params }: GameDetailPageProps) {
           gameTitle="Lucky Dice"
           gameCategory="Chance"
           isPlayMode
+          className="bg-gradient-to-b from-[#1E0B40] via-[#2A0F5C] to-[#1E0B40]"
         >
           <LuckyDiceGame />
         </GameStage>

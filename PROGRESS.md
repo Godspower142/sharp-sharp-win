@@ -765,3 +765,58 @@
   - `npm run lint`: Passed (0 errors, 0 warnings).
   - `npm test`: Passed (22/22 suites, 267/267 tests passed).
 
+
+## Milestone 3: Backend Step 1 — Accounts with Email-Code Sign-In
+**Date**: 2026-11-17
+**Status**: Completed
+
+### What was done
+1. **Sign-In & AuthMethod Architecture**:
+   - Built passwordless email sign-in with 6-digit OTP code screen (`src/app/login/page.tsx`).
+   - Created server routes `POST /api/auth/request-code` and `POST /api/auth/verify-code` with Zod validation, email normalisation (trim, lowercase), server-side Turnstile verification, and rate limiting.
+   - Built identity layer behind pluggable `AuthMethod` interface (`src/server/auth/types.ts` and `src/server/auth/email-auth.ts`) enabling future phone OTP support without caller changes.
+   - Set up `@supabase/ssr` httpOnly secure cookie session management (`src/lib/supabase/route-client.ts`) and session refreshing via `src/middleware.ts`.
+   - Guaranteed generic response for request-code: "If this email is valid, a 6-digit sign-in code has been sent."
+2. **Account Management & Privacy**:
+   - Header account menu in `src/components/layout/AccountMenu.tsx` integrated into `TopBar.tsx` (initials avatar, display name, dropdown menu, sign out, or "Sign In" button when signed out).
+   - Created `/account` page (`src/app/account/page.tsx`) with:
+     - Change display name (3 to 20 chars, `^[a-zA-Z0-9 _-]+$`, default "Player" + 4 digits via `PATCH /api/account/display-name`).
+     - Sign out (current device) and Sign out on all devices (global scope via `POST /api/auth/signout`).
+     - Delete account and data (`POST /api/account/delete`, requires typing "DELETE", checks sign-in within last 10 minutes, uses service role to cascade delete).
+   - Created `/privacy` policy page placeholder (`src/app/privacy/page.tsx`) detailing what is collected (email, display name, scores, salted hashes for rate limiting) and what is never collected (passwords, banking/financial data, stored value).
+3. **Abuse Protection & Rate Limiting**:
+   - Disposable email blocking list (`src/server/auth/disposable-domains.ts`).
+   - Salted SHA-256 identifier hashing (`src/server/auth/hash.ts`) using `AUTH_HASH_SALT`.
+   - Persistent rate limiter (`src/server/auth/rate-limiter.ts`) enforcing:
+     - 3 code requests per email hash per 10 minutes
+     - 10 code requests per IP hash per 1 hour
+     - 5 wrong codes per email hash per 10 minutes, then 15-minute lock with exponential back-off
+   - Dev-time startup warning (`src/server/auth/env-check.ts`) checking for missing keys or placeholder dashboard configs.
+4. **Database Migrations & RLS**:
+   - Migration `supabase/migrations/20261117000000_auth_accounts.sql`:
+     - `profiles` table with trigger on `auth.users` creating row with default name `Player` + 4 digits and role from `app_metadata`.
+     - Trigger blocking client change to `role` or `id`.
+     - `rate_limits` table and atomic SQL function `check_rate_limit(key, max, window_seconds, lock_seconds)`.
+     - `auth_events` table for structured observability without raw PII.
+     - RLS enabled on all tables (deny by default; player can read/update only their own display_name; rate_limits and auth_events are server-only).
+     - Indexes on all joined/filtered columns.
+   - Verification tests in `supabase/tests/rls.test.sql` and `scripts/rls-check.mjs`.
+5. **Feature Flag & Demo Preservation**:
+   - `NEXT_PUBLIC_AUTH_REQUIRED`: defaults to `false`. All existing 12 games and demo play counters remain 100% untouched.
+   - When enabled, playing games requires signing in, while browsing remains public.
+6. **Security Headers & Server-Only Isolation**:
+   - Configured `next.config.ts` security headers (HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, X-Frame-Options DENY, and Report-Only CSP allowing Supabase, Turnstile, and Google Fonts).
+   - Added `import 'server-only'` to service-role modules and added a test proving no client components import service-role files.
+   - Added Gitleaks secret scanner step to `.github/workflows/ci.yml`.
+   - Updated `.env.example` with placeholders only.
+7. **Documentation**:
+   - Auth setup guide written in `docs/AUTH_SETUP.md` with step-by-step dashboard checklist, email templates, custom SMTP, Turnstile CAPTCHA, rate limits, and DNS records (SPF, DKIM, DMARC).
+
+### Dependencies Installed & Reasons
+- `server-only`: Ensures files using the Supabase service role key cannot be bundled into client components.
+
+### Verification Results
+- `npm run check:payments`: Passed
+- `npm run typecheck`: Passed (only 6 pre-existing errors in `lucky-dice-ui.test.tsx`)
+- `npm run lint`: Passed (only pre-existing notices in `GameStage.tsx` and `BubbleShooterGame.tsx`)
+- `npm test`: 34 passed, 1 failed (only pre-existing failures in `lucky-dice-ui.test.tsx`, 27/27 new auth tests passed)

@@ -161,7 +161,7 @@ export default function TournamentsPage() {
                 </div>
               </div>
 
-              {/* Card 2: Players */}
+              {/* Card 2: Live Leaderboard Ranks */}
               <div className="bg-white rounded-2xl p-5 shadow-soft border border-purple-100/60 flex items-center gap-4 transition-all hover:shadow-md">
                 <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center shrink-0">
                   <svg
@@ -192,14 +192,14 @@ export default function TournamentsPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-gray-500">Players</p>
+                  <p className="text-xs sm:text-sm font-semibold text-gray-500">Ranking Mode</p>
                   <p className="text-xl sm:text-2xl font-black font-heading text-purple-950 tracking-tight">
-                    12,460
+                    Live Ranks
                   </p>
                 </div>
               </div>
 
-              {/* Card 3: Prize Pool */}
+              {/* Card 3: Championship Trophy & Rewards */}
               <div className="bg-white rounded-2xl p-5 shadow-soft border border-purple-100/60 flex items-center gap-4 transition-all hover:shadow-md">
                 <div className="w-12 h-12 rounded-xl bg-purple-50 flex items-center justify-center shrink-0">
                   <svg
@@ -249,9 +249,9 @@ export default function TournamentsPage() {
                   </svg>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-xs sm:text-sm font-semibold text-gray-500">Prize Pool</p>
+                  <p className="text-xs sm:text-sm font-semibold text-gray-500">Reward</p>
                   <p className="text-xl sm:text-2xl font-black font-heading text-purple-950 tracking-tight">
-                    ₦250,000
+                    Gold Cup
                   </p>
                 </div>
               </div>

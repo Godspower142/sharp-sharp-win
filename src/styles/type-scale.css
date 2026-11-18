@@ -1,0 +1,84 @@
+/* Design System Typography Scale Tokens (docs/Design.md)
+   Fixed scale: caption 12, body-small 14, body 16, title 20, heading 28, score 44.
+   Weights: 400 (regular), 600 (semibold), 700 (bold) only.
+*/
+
+:root {
+  --font-display: var(--font-poppins), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-body: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  /* Font sizes */
+  --type-size-caption: 12px;
+  --type-size-body-small: 14px;
+  --type-size-body: 16px;
+  --type-size-title: 20px;
+  --type-size-heading: 28px;
+  --type-size-score: 44px;
+
+  /* Line heights */
+  --type-lh-caption: 16px;
+  --type-lh-body-small: 20px;
+  --type-lh-body: 24px;
+  --type-lh-title: 26px;
+  --type-lh-heading: 34px;
+  --type-lh-score: 48px;
+
+  /* Standard Weights */
+  --type-weight-regular: 400;
+  --type-weight-semibold: 600;
+  --type-weight-bold: 700;
+}
+
+/* Typography Utility Classes */
+.type-caption {
+  font-family: var(--font-body);
+  font-size: var(--type-size-caption);
+  line-height: var(--type-lh-caption);
+  font-weight: 400;
+}
+
+/* Single canonical label style: 12px, 600, slightly spaced capitals */
+.type-label {
+  font-family: var(--font-body);
+  font-size: var(--type-size-caption);
+  line-height: var(--type-lh-caption);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.type-body-small {
+  font-family: var(--font-body);
+  font-size: var(--type-size-body-small);
+  line-height: var(--type-lh-body-small);
+  font-weight: 400;
+}
+
+.type-body {
+  font-family: var(--font-body);
+  font-size: var(--type-size-body);
+  line-height: var(--type-lh-body);
+  font-weight: 400;
+}
+
+.type-title {
+  font-family: var(--font-display);
+  font-size: var(--type-size-title);
+  line-height: var(--type-lh-title);
+  font-weight: 700;
+}
+
+.type-heading {
+  font-family: var(--font-display);
+  font-size: var(--type-size-heading);
+  line-height: var(--type-lh-heading);
+  font-weight: 700;
+}
+
+.type-score {
+  font-family: var(--font-display);
+  font-size: var(--type-size-score);
+  line-height: var(--type-lh-score);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

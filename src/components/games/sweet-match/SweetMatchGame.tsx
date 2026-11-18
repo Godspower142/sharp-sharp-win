@@ -16,7 +16,7 @@ import {
   resetDemoPlays,
   DemoFinishResult,
 } from '@/lib/api/demo';
-import { GameStage } from '../GameStage';
+import { soundManager } from '@/lib/audio/SoundManager';
 import { ResultCard } from '../ResultCard';
 import { PaywallSheet } from '@/components/ui/PaywallSheet';
 import {
@@ -70,9 +70,9 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   const [finishData, setFinishData] = useState<DemoFinishResult | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Audio Toggles (Sound OFF by default each session per prompt)
-  const [sfxEnabled, setSfxEnabled] = useState<boolean>(false);
-  const [musicEnabled, setMusicEnabled] = useState<boolean>(false);
+  // Audio Toggles (Sound & Music synced with SoundManager)
+  const [sfxEnabled, setSfxEnabled] = useState<boolean>(() => !soundManager.isMuted());
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => !soundManager.isMusicMuted());
 
   // Animation & Visual FX states
   const [isLocked, setIsLocked] = useState<boolean>(false);
@@ -91,9 +91,30 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   const actionsRef = useRef<SweetMatchAction[]>([]);
   const seedRef = useRef<string>('');
   const engineStateRef = useRef<SweetMatchState | null>(null);
-  const sfxEnabledRef = useRef<boolean>(false);
-  const musicEnabledRef = useRef<boolean>(false);
+  const sfxEnabledRef = useRef<boolean>(!soundManager.isMuted());
+  const musicEnabledRef = useRef<boolean>(!soundManager.isMusicMuted());
   const isGoalReachedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    const handleSoundMute = (e: Event) => {
+      const custom = e as CustomEvent<{ muted: boolean }>;
+      const enabled = !custom.detail.muted;
+      setSfxEnabled(enabled);
+      sfxEnabledRef.current = enabled;
+    };
+    const handleMusicMute = (e: Event) => {
+      const custom = e as CustomEvent<{ muted: boolean }>;
+      const enabled = !custom.detail.muted;
+      setMusicEnabled(enabled);
+      musicEnabledRef.current = enabled;
+    };
+    window.addEventListener('ssw:sound-mute-change', handleSoundMute);
+    window.addEventListener('ssw:music-mute-change', handleMusicMute);
+    return () => {
+      window.removeEventListener('ssw:sound-mute-change', handleSoundMute);
+      window.removeEventListener('ssw:music-mute-change', handleMusicMute);
+    };
+  }, []);
 
   useEffect(() => {
     actionsRef.current = actions;
@@ -243,6 +264,7 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
 
     try {
       setIsLoading(true);
+      await soundManager.initContext();
       const session = await startDemoSession('sweet-match');
       const config = engine.createConfig(session.seed);
       setSeed(session.seed);
@@ -385,25 +407,7 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
   const scoreProgressPercent = Math.min(100, Math.round((currentScore / targetScore) * 100));
 
   return (
-    <GameStage
-      gameId="sweet-match"
-      gameTitle="Sweet Match"
-      gameCategory="Match-3 Puzzle"
-      isPlayMode={gameState === 'playing' || gameState === 'countdown'}
-      onQuit={() => {
-        if (gameState === 'playing' && seedRef.current) {
-          const finishAction: SweetMatchAction = {
-            type: 'FINISH',
-            t: Date.now() - startTimeRef.current,
-          };
-          const updated = [...actionsRef.current, finishAction];
-          handleGameFinish(updated, seedRef.current);
-        } else {
-          setGameState('idle');
-        }
-      }}
-      className="relative select-none overflow-hidden"
-    >
+    <div className="w-full max-w-[480px] mx-auto flex flex-col items-center select-none py-1">
       {/* 1. START / IDLE SCREEN */}
       {gameState === 'idle' && (
         <div className="flex flex-col items-center justify-center p-4 text-center space-y-4 max-w-sm mx-auto my-auto min-h-[500px]">
@@ -430,7 +434,13 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
           {/* Sound & Music Controls */}
           <div className="flex items-center justify-center gap-3 w-full">
             <button
-              onClick={() => setSfxEnabled(!sfxEnabled)}
+              type="button"
+              onClick={() => {
+                const next = !sfxEnabled;
+                setSfxEnabled(next);
+                sfxEnabledRef.current = next;
+                soundManager.setMuted(!next);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
                 sfxEnabled
                   ? 'bg-purple-600 border-purple-400 text-white'
@@ -441,7 +451,13 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
               <span>Sound {sfxEnabled ? 'ON' : 'OFF'}</span>
             </button>
             <button
-              onClick={() => setMusicEnabled(!musicEnabled)}
+              type="button"
+              onClick={() => {
+                const next = !musicEnabled;
+                setMusicEnabled(next);
+                musicEnabledRef.current = next;
+                soundManager.setMusicMuted(!next);
+              }}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
                 musicEnabled
                   ? 'bg-purple-600 border-purple-400 text-white'
@@ -559,13 +575,46 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
                 </span>
               </div>
 
-              <div className="text-right">
-                <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
-                  Goal
-                </span>
-                <span className="text-sm font-black leading-none text-emerald-400">
-                  500 pts
-                </span>
+              <div className="flex items-center gap-2">
+                <div className="text-right">
+                  <span className="text-[9px] uppercase tracking-wider text-purple-300 block">
+                    Goal
+                  </span>
+                  <span className="text-sm font-black leading-none text-emerald-400">
+                    500 pts
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1 border-l border-purple-700/50 pl-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !sfxEnabled;
+                      setSfxEnabled(next);
+                      sfxEnabledRef.current = next;
+                      soundManager.setMuted(!next);
+                    }}
+                    aria-label={sfxEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+                    className="p-1 rounded-lg bg-purple-900/80 border border-purple-700/50 text-white hover:text-yellow-400 text-xs transition-colors"
+                  >
+                    {sfxEnabled ? '🔊' : '🔇'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !musicEnabled;
+                      setMusicEnabled(next);
+                      musicEnabledRef.current = next;
+                      soundManager.setMusicMuted(!next);
+                      if (next && gameState === 'playing') void sweetAudio.startMusic(true);
+                      else sweetAudio.stopMusic(0.3);
+                    }}
+                    aria-label={musicEnabled ? 'Mute music' : 'Enable music'}
+                    className="px-1.5 py-1 rounded-lg bg-purple-900/80 border border-purple-700/50 text-white hover:text-yellow-400 text-[10px] font-bold transition-colors"
+                  >
+                    🎵 {musicEnabled ? 'ON' : 'OFF'}
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -645,6 +694,6 @@ export function SweetMatchGame({ onBackToGames }: SweetMatchGameProps) {
           Demo build
         </span>
       </div>
-    </GameStage>
+    </div>
   );
 }

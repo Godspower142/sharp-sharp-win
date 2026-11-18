@@ -1,5 +1,5 @@
 /**
- * Haptics System — Unified Vibration Feedback for Sharp Sharp Wins
+ * Haptics System — Unified Vibration Feedback for Blizzplay
  *
  * Wraps navigator.vibrate with named, tactile patterns:
  * - 'tap': Crisp, subtle 15ms tick for card selection, button taps, and cell clicks.

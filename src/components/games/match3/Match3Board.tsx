@@ -188,7 +188,7 @@ export function Match3Board({
                 key={`cell-${r}-${c}`}
                 onPointerDown={(e) => handlePointerDown(r, c, e)}
                 style={{ minWidth: '38px', minHeight: '38px' }}
-                className={`relative rounded-xl flex items-center justify-center cursor-pointer transition-all ${
+                className={`relative rounded-xl flex items-center justify-center cursor-pointer transition-colors ${
                   theme.cellBgClass
                 } ${
                   isSelected
@@ -202,6 +202,7 @@ export function Match3Board({
                       transform: isSquash ? 'scale(1.22)' : transformStr || undefined,
                       transition: transitionStr || (isSquash ? 'transform 80ms ease-in-out' : undefined),
                       filter: isSquash && !isLowTier ? 'brightness(1.4) drop-shadow(0 0 10px #FFFFFF)' : undefined,
+                      willChange: isSquash || activeSwap ? 'transform' : undefined,
                     }}
                     className="w-full h-full flex items-center justify-center p-0.5"
                   >

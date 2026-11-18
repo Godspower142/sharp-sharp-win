@@ -26,6 +26,11 @@ jobs:
       - name: Verify payments boundary (no payment SDKs)
         run: npm run check:payments
 
+      - name: Run Gitleaks secret scanner
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Run protected paths guard
         run: npm run check:guard
 

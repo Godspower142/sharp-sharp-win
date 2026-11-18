@@ -17,7 +17,7 @@ import {
   CANNON_PIVOT_Y,
 } from './bubble-aim-math';
 import { BubbleShooterEngine } from '@engines/bubble-shooter';
-import { BubbleColor } from '@engines/bubble-shooter/types';
+import { BubbleColor, BubbleShooterAction } from '@engines/bubble-shooter/types';
 
 describe('Bubble Shooter Vertical Rail & Shot Path Tests', () => {
   const engine = new BubbleShooterEngine();
@@ -172,6 +172,58 @@ describe('Bubble Shooter Vertical Rail & Shot Path Tests', () => {
       expect(isPointerOutsideBoard(200, 70, boardRect, 20)).toBe(true);
       // Beyond bottom margin (> 520)
       expect(isPointerOutsideBoard(200, 530, boardRect, 20)).toBe(true);
+    });
+  });
+
+  describe('Round Completion & Scoring Invariants', () => {
+    it('finishing a round after several shots reports the correct final score and shots used', () => {
+      const gameEngine = new BubbleShooterEngine();
+      const config = gameEngine.createConfig('test-round-scoring-seed');
+      let state = gameEngine.init(config);
+
+      expect(state.shotsUsed).toBe(0);
+      expect(state.score).toBe(0);
+      expect(state.isComplete).toBe(false);
+
+      // Perform several shots across different columns
+      const shotCols = [0, 1, 2, 3];
+      const actions: BubbleShooterAction[] = [];
+
+      shotCols.forEach((col, idx) => {
+        const action: BubbleShooterAction = {
+          type: 'SHOOT',
+          col,
+          t: (idx + 1) * 800,
+        };
+        actions.push(action);
+        state = gameEngine.reduce(state, action);
+      });
+
+      expect(state.shotsUsed).toBe(shotCols.length);
+      expect(state.shotsRemaining).toBe(config.maxShots - shotCols.length);
+
+      const expectedAccumulatedScore = state.history.reduce(
+        (acc, item) => acc + item.pointsEarned,
+        0
+      );
+      expect(state.score).toBe(expectedAccumulatedScore);
+
+      // Finish the round
+      const finishAction: BubbleShooterAction = {
+        type: 'FINISH',
+        t: 5000,
+      };
+      actions.push(finishAction);
+      const finalState = gameEngine.reduce(state, finishAction);
+
+      expect(finalState.isComplete).toBe(true);
+      expect(finalState.shotsUsed).toBe(shotCols.length);
+      expect(finalState.score).toBe(expectedAccumulatedScore);
+
+      // Verify the final game result object reports the correct score and shots used
+      const gameResult = gameEngine.result(finalState);
+      expect(gameResult.score).toBe(expectedAccumulatedScore);
+      expect(gameResult.tiebreak?.shotsUsed).toBe(shotCols.length);
     });
   });
 });

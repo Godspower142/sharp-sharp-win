@@ -1,5 +1,5 @@
 /**
- * Device Tier & Adaptive Quality System — Sharp Sharp Wins
+ * Device Tier & Adaptive Quality System — Blizzplay
  *
  * Classifies the device into 'high', 'mid', or 'low' tier based on:
  * - navigator.deviceMemory (RAM in GB)
