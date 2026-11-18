@@ -40,8 +40,8 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // 2. Auth requirement gate (NEXT_PUBLIC_AUTH_REQUIRED flag)
-  const isAuthRequired = process.env.NEXT_PUBLIC_AUTH_REQUIRED === 'true';
+  // 2. Auth requirement gate (mandatory by default unless explicitly disabled with 'false')
+  const isAuthRequired = process.env.NEXT_PUBLIC_AUTH_REQUIRED !== 'false';
   const path = request.nextUrl.pathname;
 
   // Paths that are publicly accessible without authentication

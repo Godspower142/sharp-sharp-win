@@ -112,9 +112,9 @@ export function Sidebar({ currentPath, className = '' }: SidebarProps) {
 
       {/* Honest footer note */}
       <div className="pt-6 border-t border-purple-800/60 text-center text-xs text-purple-200/70 space-y-1">
-        <p className="font-semibold text-purple-100">3 free plays per game</p>
+        <p className="font-semibold text-purple-100">Instant Arcade Play</p>
         <p className="text-[11px] leading-relaxed text-purple-300/80">
-          ₦100 daily pass. Skill championship coming soon.
+          Compete for ranks &amp; top leaderboard records.
         </p>
       </div>
     </aside>
