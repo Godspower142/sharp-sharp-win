@@ -279,8 +279,8 @@ function LoginForm() {
       {/* Main 2-Column Claude-style Hero Layout */}
       <main className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center flex-1">
         
-        {/* Left Column: Headline & Auth Card */}
-        <div className="lg:col-span-6 flex flex-col justify-center max-w-md mx-auto lg:mx-0 w-full">
+        {/* Left Column on Desktop / Bottom on Mobile: Headline & Auth Card */}
+        <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center max-w-md mx-auto lg:mx-0 w-full">
           <div className="mb-4 sm:mb-5 text-center lg:text-left">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-[11px] font-semibold mb-2">
               <span>⚡</span> Play 12 instant games in 60 seconds
@@ -499,8 +499,8 @@ function LoginForm() {
           </div>
         </div>
 
-        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel */}
-        <div className="flex lg:col-span-6 relative flex-col items-center justify-center w-full mt-6 lg:mt-0">
+        {/* Right Column on Desktop / Top on Mobile: Cartoon & 3D Arcade Game Showcase Panel */}
+        <div className="order-1 lg:order-2 flex lg:col-span-6 relative flex-col items-center justify-center w-full mb-4 lg:mb-0">
           <div className="w-full max-w-md bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-purple-500/20 shadow-2xl relative overflow-hidden">
             
             {/* Background radial glow */}
