@@ -93,7 +93,10 @@ export class EmailAuthMethod implements AuthMethod {
 
     // 5. Trigger Supabase authentication based on mode (Sign In vs Sign Up)
     const mode = context.mode;
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const appUrl =
+      context.appUrl ||
+      process.env.NEXT_PUBLIC_APP_URL ||
+      (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'http://localhost:3000');
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
 
     // Test / placeholder environment mock return

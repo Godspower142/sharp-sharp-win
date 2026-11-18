@@ -3,6 +3,7 @@ export interface AuthRequestContext {
   userAgent?: string;
   captchaToken?: string;
   mode?: 'signin' | 'signup';
+  appUrl?: string;
 }
 
 export interface AuthRequestResult {
