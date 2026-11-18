@@ -499,9 +499,9 @@ function LoginForm() {
           </div>
         </div>
 
-        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel (Desktop only) */}
-        <div className="hidden lg:flex lg:col-span-6 relative flex-col items-center justify-center">
-          <div className="w-full max-w-md bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-purple-500/20 shadow-2xl relative overflow-hidden">
+        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel */}
+        <div className="flex lg:col-span-6 relative flex-col items-center justify-center w-full mt-6 lg:mt-0">
+          <div className="w-full max-w-md bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 border border-purple-500/20 shadow-2xl relative overflow-hidden">
             
             {/* Background radial glow */}
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
