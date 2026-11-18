@@ -188,7 +188,7 @@ function LoginForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: trimmedEmail,
-          captchaToken: captchaToken || 'mock-turnstile-token',
+          captchaToken: captchaToken || undefined,
           mode: authMode,
         }),
       });
