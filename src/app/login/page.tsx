@@ -231,18 +231,18 @@ function LoginForm() {
   return (
     <div className="min-h-screen bg-[#13072E] text-white flex flex-col justify-between selection:bg-yellow-400 selection:text-purple-950">
       {/* Top Brand Bar */}
-      <header className="w-full max-w-7xl mx-auto px-6 py-6 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-2.5 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-yellow-500 to-amber-300 flex items-center justify-center shadow-lg shadow-yellow-500/20 group-hover:scale-105 transition-transform">
-            <span className="text-xl">👑</span>
+      <header className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-2 group">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-yellow-500 to-amber-300 flex items-center justify-center shadow-lg shadow-yellow-500/20 group-hover:scale-105 transition-transform">
+            <span className="text-lg">👑</span>
           </div>
-          <span className="font-heading font-black text-2xl tracking-tight text-white group-hover:text-yellow-400 transition-colors">
+          <span className="font-heading font-black text-xl sm:text-2xl tracking-tight text-white group-hover:text-yellow-400 transition-colors">
             Blizz<span className="text-yellow-400">play</span>
           </span>
         </Link>
 
         {/* Auth Mode Header Switch */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
           <button
             type="button"
             onClick={() => {
@@ -250,7 +250,7 @@ function LoginForm() {
               setStep('email');
               setErrorMessage(null);
             }}
-            className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
               authMode === 'signin'
                 ? 'bg-yellow-400 text-purple-950 shadow-md shadow-yellow-500/20'
                 : 'text-purple-200 hover:text-white bg-purple-900/40 border border-purple-700/50 hover:bg-purple-800/60'
@@ -265,7 +265,7 @@ function LoginForm() {
               setStep('email');
               setErrorMessage(null);
             }}
-            className={`min-h-[40px] px-4 py-1.5 rounded-full text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
+            className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
               authMode === 'signup'
                 ? 'bg-yellow-400 text-purple-950 shadow-md shadow-yellow-500/20'
                 : 'text-yellow-300 hover:text-white bg-purple-900/80 border border-yellow-400/30 hover:bg-purple-800'
@@ -277,15 +277,15 @@ function LoginForm() {
       </header>
 
       {/* Main 2-Column Claude-style Hero Layout */}
-      <main className="w-full max-w-7xl mx-auto px-6 py-4 lg:py-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center flex-1">
+      <main className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center flex-1">
         
         {/* Left Column: Headline & Auth Card */}
-        <div className="lg:col-span-6 flex flex-col justify-center max-w-lg mx-auto lg:mx-0 w-full">
-          <div className="mb-6 lg:mb-8 text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-xs font-semibold mb-4">
+        <div className="lg:col-span-6 flex flex-col justify-center max-w-md mx-auto lg:mx-0 w-full">
+          <div className="mb-4 sm:mb-5 text-center lg:text-left">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-[11px] font-semibold mb-2">
               <span>⚡</span> Play 12 instant games in 60 seconds
             </div>
-            <h1 className="font-heading font-black text-4xl sm:text-5xl text-white tracking-tight leading-tight">
+            <h1 className="font-heading font-black text-2xl sm:text-3xl lg:text-3xl text-white tracking-tight leading-tight">
               {authMode === 'signin' ? (
                 <>
                   Welcome Back, <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-500">Sign In</span>
@@ -296,7 +296,7 @@ function LoginForm() {
                 </>
               )}
             </h1>
-            <p className="text-purple-200/80 mt-2 text-sm sm:text-base font-normal">
+            <p className="text-purple-200/80 mt-1.5 text-xs sm:text-sm font-normal">
               {authMode === 'signin'
                 ? 'Sign in to access your personal best scores, daily tournament rankings, and player stats.'
                 : 'Sign up for free casual play. No password needed — we email you a secure 1-click magic link.'}
@@ -304,12 +304,12 @@ function LoginForm() {
           </div>
 
           {/* Auth Card Box */}
-          <div className="bg-[#1C0D42]/90 border border-purple-600/40 rounded-3xl p-6 sm:p-8 shadow-2xl shadow-purple-950/80 backdrop-blur-md relative overflow-hidden">
+          <div className="bg-[#1C0D42]/90 border border-purple-600/40 rounded-2xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl shadow-purple-950/80 backdrop-blur-md relative overflow-hidden">
             {/* Ambient gold glow accent */}
             <div className="absolute -top-16 -right-16 w-36 h-36 bg-yellow-400/10 rounded-full blur-2xl pointer-events-none" />
 
             {/* Segmented Sign In / Sign Up Tabs */}
-            <div className="flex rounded-2xl bg-purple-950/90 p-1 mb-6 border border-purple-700/60 shadow-inner">
+            <div className="flex rounded-xl bg-purple-950/90 p-1 mb-4 sm:mb-5 border border-purple-700/60 shadow-inner">
               <button
                 type="button"
                 onClick={() => {
@@ -317,7 +317,7 @@ function LoginForm() {
                   setStep('email');
                   setErrorMessage(null);
                 }}
-                className={`flex-1 min-h-[42px] py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex-1 min-h-[38px] py-1.5 rounded-lg text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
                   authMode === 'signin'
                     ? 'bg-gradient-to-r from-yellow-400 to-amber-400 text-purple-950 shadow-md shadow-yellow-500/20'
                     : 'text-purple-300 hover:text-white'
@@ -332,40 +332,40 @@ function LoginForm() {
                   setStep('email');
                   setErrorMessage(null);
                 }}
-                className={`flex-1 min-h-[42px] py-2 rounded-xl text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
+                className={`flex-1 min-h-[38px] py-1.5 rounded-lg text-xs font-heading font-black uppercase tracking-wider transition-all cursor-pointer ${
                   authMode === 'signup'
                     ? 'bg-gradient-to-r from-yellow-400 to-amber-400 text-purple-950 shadow-md shadow-yellow-500/20'
                     : 'text-purple-300 hover:text-white'
                 }`}
               >
-                Sign Up / Register
+                Sign Up
               </button>
             </div>
 
             {errorMessage && (
-              <div className="mb-5 p-3.5 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
                 <span className="text-base leading-none">⚠️</span>
                 <span>{errorMessage}</span>
               </div>
             )}
 
             {infoMessage && (
-              <div className="mb-5 p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
+              <div className="mb-4 p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
                 <span className="text-base leading-none">✉️</span>
                 <span>{infoMessage}</span>
               </div>
             )}
 
             {verifyingToken ? (
-              <div className="py-12 text-center space-y-4 animate-fadeIn">
-                <div className="w-14 h-14 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto shadow-lg shadow-yellow-500/20" />
-                <h3 className="font-heading font-black text-2xl text-white">Logging You In...</h3>
+              <div className="py-10 text-center space-y-3 animate-fadeIn">
+                <div className="w-12 h-12 border-4 border-yellow-400 border-t-transparent rounded-full animate-spin mx-auto shadow-lg shadow-yellow-500/20" />
+                <h3 className="font-heading font-black text-xl text-white">Logging You In...</h3>
                 <p className="text-xs text-purple-200">Setting up your session, taking you straight to games...</p>
               </div>
             ) : step === 'email' ? (
-              <form onSubmit={handleRequestCode} className="space-y-4">
+              <form onSubmit={handleRequestCode} className="space-y-3.5">
                 <div>
-                  <label htmlFor="email" className="block text-xs font-bold uppercase tracking-wider text-purple-300 mb-2">
+                  <label htmlFor="email" className="block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-purple-300 mb-1.5">
                     Enter your Email Address
                   </label>
                   <input
@@ -376,7 +376,7 @@ function LoginForm() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="e.g. player@example.com"
-                    className="w-full h-13 px-4 rounded-xl bg-purple-950/90 border border-purple-700/80 text-white placeholder-purple-400/50 text-base focus:outline-hidden focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20 transition-all"
+                    className="w-full h-11 sm:h-12 px-3.5 rounded-xl bg-purple-950/90 border border-purple-700/80 text-white placeholder-purple-400/50 text-sm sm:text-base focus:outline-hidden focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/20 transition-all"
                   />
                 </div>
 
@@ -389,7 +389,7 @@ function LoginForm() {
                 <button
                   type="submit"
                   disabled={loading || !email.trim()}
-                  className="w-full h-13 rounded-xl bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 hover:brightness-105 active:scale-[0.99] text-purple-950 font-heading font-black text-sm uppercase tracking-wider transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-yellow-500/25 flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full h-11 sm:h-12 rounded-xl bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 hover:brightness-105 active:scale-[0.99] text-purple-950 font-heading font-black text-xs sm:text-sm uppercase tracking-wider transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-yellow-500/25 flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {loading ? (
                     <>
@@ -402,7 +402,7 @@ function LoginForm() {
                 </button>
 
                 {/* Switch between Sign In and Sign Up */}
-                <div className="pt-2 text-center">
+                <div className="pt-1 text-center">
                   {authMode === 'signin' ? (
                     <p className="text-xs text-purple-300">
                       Don&apos;t have an account yet?{' '}
@@ -434,7 +434,7 @@ function LoginForm() {
                   )}
                 </div>
 
-                <p className="text-[11px] text-purple-300/70 text-center pt-1">
+                <p className="text-[11px] text-purple-300/70 text-center pt-0.5">
                   By continuing, you agree to our{' '}
                   <Link href="/privacy" className="underline hover:text-white transition-colors">
                     Privacy Policy
@@ -499,25 +499,25 @@ function LoginForm() {
           </div>
         </div>
 
-        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel */}
-        <div className="lg:col-span-6 relative flex flex-col items-center justify-center">
-          <div className="w-full max-w-lg bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-3xl p-6 sm:p-8 border border-purple-500/20 shadow-2xl relative overflow-hidden">
+        {/* Right Column: Cartoon & 3D Arcade Game Showcase Panel (Desktop only) */}
+        <div className="hidden lg:flex lg:col-span-6 relative flex-col items-center justify-center">
+          <div className="w-full max-w-md bg-gradient-to-b from-purple-900/40 via-purple-950/60 to-[#180A36]/80 rounded-2xl sm:rounded-3xl p-5 sm:p-6 border border-purple-500/20 shadow-2xl relative overflow-hidden">
             
             {/* Background radial glow */}
-            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
+            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-72 bg-purple-600/20 rounded-full blur-3xl pointer-events-none" />
 
             {/* Dynamic 3D Arcade Games Showcase */}
-            <HeroGamesShowcase size="large" />
+            <HeroGamesShowcase size="normal" />
 
             {/* Feature Highlights List */}
-            <div className="mt-6 pt-5 border-t border-purple-700/40 space-y-2.5 text-xs text-purple-200/90 font-medium">
+            <div className="mt-4 pt-4 border-t border-purple-700/40 space-y-2 text-xs text-purple-200/90 font-medium">
               <div className="flex items-center gap-2">
                 <span className="text-yellow-400 font-bold">✓</span>
-                <span>Instant casual gameplay right in your browser (no downloads)</span>
+                <span>Instant casual gameplay right in your browser</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-yellow-400 font-bold">✓</span>
-                <span>Track personal best scores &amp; compete for top rank</span>
+                <span>Track personal best scores &amp; live leaderboard ranks</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-yellow-400 font-bold">✓</span>
@@ -531,7 +531,7 @@ function LoginForm() {
       </main>
 
       {/* Footer */}
-      <footer className="w-full max-w-7xl mx-auto px-6 py-6 text-center text-xs text-purple-400/60 border-t border-purple-800/30">
+      <footer className="w-full max-w-7xl mx-auto px-4 py-3 sm:py-4 text-center text-[11px] sm:text-xs text-purple-400/60 border-t border-purple-800/30">
         &copy; {new Date().getFullYear()} Blizzplay. All rights reserved. Virtual arcade collectibles only.
       </footer>
     </div>
