@@ -228,6 +228,21 @@ function LoginForm() {
     }
   };
 
+  const scrollToForm = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setTimeout(() => {
+        const el = document.getElementById('auth-form-card');
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        const input = document.getElementById('email');
+        if (input) {
+          input.focus({ preventScroll: true });
+        }
+      }, 50);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#13072E] text-white flex flex-col justify-between selection:bg-yellow-400 selection:text-purple-950">
       {/* Top Brand Bar */}
@@ -249,6 +264,7 @@ function LoginForm() {
               setAuthMode('signin');
               setStep('email');
               setErrorMessage(null);
+              scrollToForm();
             }}
             className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
               authMode === 'signin'
@@ -264,6 +280,7 @@ function LoginForm() {
               setAuthMode('signup');
               setStep('email');
               setErrorMessage(null);
+              scrollToForm();
             }}
             className={`min-h-[36px] sm:min-h-[38px] px-3 sm:px-4 py-1 sm:py-1.5 rounded-full text-[11px] sm:text-xs font-heading font-bold uppercase tracking-wider transition-all cursor-pointer ${
               authMode === 'signup'
@@ -280,7 +297,7 @@ function LoginForm() {
       <main className="w-full max-w-7xl mx-auto px-4 py-3 sm:px-6 lg:py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center flex-1">
         
         {/* Left Column on Desktop / Bottom on Mobile: Headline & Auth Card */}
-        <div className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center max-w-md mx-auto lg:mx-0 w-full">
+        <div id="auth-form-card" className="order-2 lg:order-1 lg:col-span-6 flex flex-col justify-center max-w-md mx-auto lg:mx-0 w-full scroll-mt-6">
           <div className="mb-4 sm:mb-5 text-center lg:text-left">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-yellow-400/10 border border-yellow-400/30 text-yellow-300 text-[11px] font-semibold mb-2">
               <span>⚡</span> Play 12 instant games in 60 seconds
@@ -508,6 +525,18 @@ function LoginForm() {
 
             {/* Dynamic 3D Arcade Games Showcase */}
             <HeroGamesShowcase size="normal" />
+
+            {/* Quick jump to form on mobile */}
+            <div className="flex lg:hidden justify-center mt-3 pt-2">
+              <button
+                type="button"
+                onClick={scrollToForm}
+                className="w-full py-2.5 rounded-xl bg-gradient-to-r from-yellow-400 via-amber-400 to-yellow-500 text-purple-950 font-heading font-black text-xs uppercase tracking-wider shadow-lg shadow-yellow-500/25 flex items-center justify-center gap-1.5 active:scale-98 transition-all cursor-pointer"
+              >
+                <span>{authMode === 'signin' ? 'Sign In Below' : 'Create Free Account Below'}</span>
+                <span>↓</span>
+              </button>
+            </div>
 
             {/* Feature Highlights List */}
             <div className="mt-4 pt-4 border-t border-purple-700/40 space-y-2 text-xs text-purple-200/90 font-medium">
