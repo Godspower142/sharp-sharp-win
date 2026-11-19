@@ -117,22 +117,38 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
     engineStateRef.current = engineState;
   }, [engineState]);
 
-  // Smooth score increment animation
+  // Smooth score increment animation via RAF (avoids 30ms setInterval thrashing on mobile)
+  const scoreAnimRafRef = useRef<number | null>(null);
+  const scoreTargetRef = useRef<number>(0);
   useEffect(() => {
     if (!engineState) return;
-    const target = engineState.score;
-    const timer = setInterval(() => {
+    scoreTargetRef.current = engineState.score;
+    if (scoreAnimRafRef.current) return; // already running
+    const tick = () => {
       setDisplayScore((prev) => {
+        const target = scoreTargetRef.current;
         if (prev === target) {
-          clearInterval(timer);
+          scoreAnimRafRef.current = null;
           return prev;
         }
         const diff = target - prev;
         const step = Math.max(1, Math.ceil(Math.abs(diff) / 4));
-        return diff > 0 ? Math.min(target, prev + step) : target;
+        const next = diff > 0 ? Math.min(target, prev + step) : target;
+        if (next !== target) {
+          scoreAnimRafRef.current = requestAnimationFrame(tick);
+        } else {
+          scoreAnimRafRef.current = null;
+        }
+        return next;
       });
-    }, 30);
-    return () => clearInterval(timer);
+    };
+    scoreAnimRafRef.current = requestAnimationFrame(tick);
+    return () => {
+      if (scoreAnimRafRef.current) {
+        cancelAnimationFrame(scoreAnimRafRef.current);
+        scoreAnimRafRef.current = null;
+      }
+    };
   }, [engineState?.score, engineState]);
 
   const refreshStatus = useCallback(async () => {
@@ -152,6 +168,7 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
   useEffect(() => {
     return () => {
       if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
+      if (scoreAnimRafRef.current) cancelAnimationFrame(scoreAnimRafRef.current);
     };
   }, []);
 
@@ -198,7 +215,7 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
         const updated = [...actionsRef.current, finishAction];
         handleGameFinish(updated, currentSeed);
       }
-    }, 250);
+    }, 500);
   }, [handleGameFinish]);
 
   const handleStartGame = async () => {
@@ -419,7 +436,10 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
   // Pointer Move: sliding off group cancels selection with no penalty
   const handleTilePointerMove = (r: number, c: number) => {
     if (!isPointerDownRef.current || !activeGroup) return;
-    setCurrentHoveredPos({ r, c });
+    setCurrentHoveredPos((prev) => {
+      if (prev && prev.r === r && prev.c === c) return prev;
+      return { r, c };
+    });
   };
 
   // Pointer Up: Release on the same group to clear
@@ -729,7 +749,7 @@ export function FruitSmashGame({ onBackToGames }: FruitSmashGameProps) {
             ref={gridContainerRef}
             onPointerCancel={handleBoardPointerCancel}
             onPointerLeave={handleBoardPointerCancel}
-            style={{ touchAction: 'none' }}
+            style={{ touchAction: 'none', contain: 'layout style', willChange: 'transform' }}
             className="relative bg-gradient-to-b from-purple-950 via-purple-900 to-purple-950 border-2 border-purple-700/80 rounded-3xl p-2 sm:p-2.5 shadow-2xl mx-auto select-none"
           >
             {/* Mega Smash Banner Overlay */}

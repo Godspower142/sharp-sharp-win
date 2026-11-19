@@ -21,7 +21,25 @@ export async function GET(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  const isGuest = request.cookies.get('blizzplay_guest')?.value === 'true';
+
   if (!user) {
+    if (isGuest) {
+      return NextResponse.json({
+        authenticated: true,
+        isGuest: true,
+        user: {
+          id: 'guest',
+          email: null,
+          lastSignInAt: null,
+        },
+        profile: {
+          id: 'guest',
+          display_name: 'Guest Player',
+          role: 'guest',
+        },
+      });
+    }
     return NextResponse.json({ authenticated: false, user: null, profile: null });
   }
 

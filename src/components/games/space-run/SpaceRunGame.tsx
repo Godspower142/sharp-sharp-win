@@ -288,39 +288,52 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
     return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [gameState, moveToLane]);
 
-  // Touch / pointer controls: tap left half / right half + swipe ≥ 24px
-  // Immediate response on pointerdown (no waiting for release). Primary pointer only.
+  // Touch / pointer controls: swipe ≥ 40px OR tap after finger lifts (not on pointerdown).
+  // On mobile, we avoid the double-fire problem (pointerdown + pointermove both triggering a move)
+  // by NOT moving on pointerdown — instead we wait for pointerup for a "tap" or for a sufficient
+  // swipe during pointermove. A swipe is detected at ≥ 40px and sets a flag so the subsequent
+  // pointerup tap-fallback doesn't fire a second time.
+  const swipedRef = useRef<boolean>(false);
+
   const handlePlayfieldPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (gameState !== 'playing') return;
     if (!e.isPrimary) return;
     pointerStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    // Immediate tap: decide by X half of playfield
-    const rect = e.currentTarget.getBoundingClientRect();
-    const relX = (e.clientX - rect.left) / rect.width;
-    if (relX < 0.5) {
-      moveToLane(Math.max(0, currentLaneRef.current - 1) as LaneIndex);
-    } else {
-      moveToLane(Math.min(2, currentLaneRef.current + 1) as LaneIndex);
-    }
-  }, [gameState, moveToLane]);
+    swipedRef.current = false;
+  }, [gameState]);
 
   const handlePlayfieldPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     if (gameState !== 'playing' || !pointerStartRef.current) return;
     if (!e.isPrimary) return;
     const dx = e.clientX - pointerStartRef.current.x;
-    if (Math.abs(dx) >= 24) {
+    // Require a larger swipe threshold (40px) on mobile to reduce accidental fires
+    if (Math.abs(dx) >= 40 && !swipedRef.current) {
+      swipedRef.current = true;
       if (dx < 0) {
         moveToLane(Math.max(0, currentLaneRef.current - 1) as LaneIndex);
       } else {
         moveToLane(Math.min(2, currentLaneRef.current + 1) as LaneIndex);
       }
-      pointerStartRef.current = null;
+      // Reset start so continuing the same drag can fire again after another 40px
+      pointerStartRef.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
     }
   }, [gameState, moveToLane]);
 
-  const handlePlayfieldPointerUp = useCallback(() => {
+  const handlePlayfieldPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointerStartRef.current) return;
+    // If the user just tapped (no swipe detected), move on release
+    if (!swipedRef.current && gameState === 'playing') {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / rect.width;
+      if (relX < 0.5) {
+        moveToLane(Math.max(0, currentLaneRef.current - 1) as LaneIndex);
+      } else {
+        moveToLane(Math.min(2, currentLaneRef.current + 1) as LaneIndex);
+      }
+    }
     pointerStartRef.current = null;
-  }, []);
+    swipedRef.current = false;
+  }, [gameState, moveToLane]);
 
   // Main 60 fps Game Loop
   useEffect(() => {
@@ -333,7 +346,7 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
 
       const elapsed = Date.now() - startTimeRef.current;
       const remainingSec = Math.max(0, Math.ceil((COURSE_DURATION_MS - elapsed) / 1000));
-      setTimeRemainingSeconds(remainingSec);
+      setTimeRemainingSeconds((prev) => (prev !== remainingSec ? remainingSec : prev));
 
       // Check second survival point tick (+10 pts)
       const currentSec = Math.floor(elapsed / 1000);
@@ -907,8 +920,9 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
                           left: `${leftX}%`,
                           transform: `translate(-50%, -50%) scale(${scale})`,
                           opacity,
+                          willChange: 'transform',
                         }}
-                        className="absolute pointer-events-none transition-transform duration-75"
+                        className="absolute pointer-events-none"
                       >
                         {obstacle.type === 'laser_barrier' ? (
                           <LaserBarrierGraphic lanesCount={obstacle.lanes.length} size={54} />
@@ -937,8 +951,9 @@ export function SpaceRunGame({ onBackToGames }: SpaceRunGameProps) {
                     left: `${leftX}%`,
                     transform: `translate(-50%, -50%) scale(${scale})`,
                     opacity,
+                    willChange: 'transform',
                   }}
-                  className="absolute pointer-events-none transition-transform duration-75"
+                  className="absolute pointer-events-none"
                 >
                   <EnergyTokenGraphic size={32} />
                 </div>

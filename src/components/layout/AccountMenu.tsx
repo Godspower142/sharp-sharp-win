@@ -6,9 +6,10 @@ import { useRouter } from 'next/navigation';
 
 interface AuthMeResponse {
   authenticated: boolean;
+  isGuest?: boolean;
   user: {
     id: string;
-    email?: string;
+    email?: string | null;
   } | null;
   profile: {
     id: string;
@@ -88,8 +89,9 @@ export function AccountMenu() {
     );
   }
 
-  const displayName = data.profile?.display_name || 'Player';
-  const initials = displayName.substring(0, 2).toUpperCase();
+  const isGuest = data.isGuest;
+  const displayName = isGuest ? 'Guest Player' : data.profile?.display_name || 'Player';
+  const initials = isGuest ? '🎮' : displayName.substring(0, 2).toUpperCase();
 
   return (
     <div className="relative" ref={menuRef}>
@@ -120,8 +122,22 @@ export function AccountMenu() {
         <div className="absolute right-0 mt-2 w-56 bg-white rounded-2xl shadow-xl border border-purple-100 py-2 z-50 text-left">
           <div className="px-4 py-2 border-b border-purple-50">
             <p className="font-heading font-bold text-xs text-purple-950 truncate">{displayName}</p>
-            <p className="text-[11px] text-muted truncate">{data.user.email || 'Signed in'}</p>
+            <p className="text-[11px] text-muted truncate">
+              {isGuest ? 'Playing in Guest Mode' : data.user.email || 'Signed in'}
+            </p>
           </div>
+
+          {isGuest && (
+            <div className="p-2 border-b border-purple-50">
+              <Link
+                href="/login"
+                onClick={() => setIsOpen(false)}
+                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-yellow-400 to-amber-400 text-purple-950 font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm hover:brightness-105 transition-all text-center"
+              >
+                <span>⭐ Sign In with Email</span>
+              </Link>
+            </div>
+          )}
 
           <Link
             href="/account"
@@ -171,7 +187,7 @@ export function AccountMenu() {
                 d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
               />
             </svg>
-            <span>Sign Out</span>
+            <span>{isGuest ? 'Exit Guest Mode' : 'Sign Out'}</span>
           </button>
         </div>
       )}

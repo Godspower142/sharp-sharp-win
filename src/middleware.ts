@@ -43,6 +43,7 @@ export async function middleware(request: NextRequest) {
   // 2. Auth requirement gate (mandatory by default unless explicitly disabled with 'false')
   const isAuthRequired = process.env.NEXT_PUBLIC_AUTH_REQUIRED !== 'false';
   const path = request.nextUrl.pathname;
+  const isGuest = request.cookies.get('blizzplay_guest')?.value === 'true';
 
   // Paths that are publicly accessible without authentication
   const isPublicPath =
@@ -64,8 +65,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(callbackUrl);
     }
 
-    // If not authenticated and trying to access any protected path (including home '/'):
-    if (!user && !isPublicPath) {
+    // If not authenticated and not in guest mode, protect paths
+    if (!user && !isGuest && !isPublicPath) {
       if (path.startsWith('/api/')) {
         return NextResponse.json(
           { error: { code: 'AUTH_REQUIRED', message: 'Sign in is required' } },
@@ -79,7 +80,7 @@ export async function middleware(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    // If already logged in and visiting /login, send them directly to the game lobby
+    // If already logged in with a full Supabase user and visiting /login, send them to the game lobby
     if (user && path === '/login') {
       return NextResponse.redirect(new URL('/', request.url));
     }

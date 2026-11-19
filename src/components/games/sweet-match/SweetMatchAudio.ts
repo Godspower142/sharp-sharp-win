@@ -16,6 +16,8 @@ export class SweetMatchAudioEngine {
   private musicBassOsc: OscillatorNode | null = null;
   private musicMelodyOsc: OscillatorNode | null = null;
 
+  private cachedShBuf: AudioBuffer | null = null;
+
   // ─────────────────────────────────────────────────────────────────────────
   // SFX TRIGGERS
   // ─────────────────────────────────────────────────────────────────────────
@@ -182,11 +184,14 @@ export class SweetMatchAudioEngine {
 
       // Gentle shaker pulse every second beat
       if (melodyIdx % 2 === 0) {
-        const shBuf = c.createBuffer(1, Math.ceil(c.sampleRate * 0.04), c.sampleRate);
-        const shData = shBuf.getChannelData(0);
-        for (let i = 0; i < shData.length; i++) shData[i] = Math.random() * 2 - 1;
+        if (!this.cachedShBuf) {
+          const sampleCount = Math.ceil(c.sampleRate * 0.04);
+          this.cachedShBuf = c.createBuffer(1, sampleCount, c.sampleRate);
+          const shData = this.cachedShBuf.getChannelData(0);
+          for (let i = 0; i < shData.length; i++) shData[i] = Math.random() * 2 - 1;
+        }
         const shSrc = c.createBufferSource();
-        shSrc.buffer = shBuf;
+        shSrc.buffer = this.cachedShBuf;
         const bp = c.createBiquadFilter();
         bp.type = 'highpass';
         bp.frequency.setValueAtTime(5000, t);

@@ -194,19 +194,27 @@ export class BubbleShooterEngine
   ): GridPos | null {
     const rows = grid.length;
 
-    // If col is empty at row 0, it attaches to ceiling (row 0)
-    if (grid[0][col] === null) {
-      return { r: 0, c: col };
-    }
-
-    // Otherwise, find lowest non-null cell in col and attach directly under it
-    for (let r = 0; r < rows; r++) {
-      if (grid[r][col] === null) {
-        return { r, c: col };
+    // Find lowest non-null cell in col (closest to the bottom cannon)
+    let lowestOccupiedRow = -1;
+    for (let r = rows - 1; r >= 0; r--) {
+      if (grid[r][col] !== null) {
+        lowestOccupiedRow = r;
+        break;
       }
     }
 
-    return null;
+    // If column has no bubbles, bubble travels all the way to ceiling (row 0)
+    if (lowestOccupiedRow === -1) {
+      return { r: 0, c: col };
+    }
+
+    // If lowest occupied bubble is at the very bottom row, column is full
+    if (lowestOccupiedRow >= rows - 1) {
+      return null;
+    }
+
+    // Attach directly under the lowest bubble in the column
+    return { r: lowestOccupiedRow + 1, c: col };
   }
 
   private findMatchingCluster(

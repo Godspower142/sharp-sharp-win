@@ -151,6 +151,7 @@ export function Match3Board({
       style={{
         touchAction: 'none',
         transform: shakeTransform,
+        contain: 'layout style',
       }}
       className={`relative p-2.5 sm:p-3.5 rounded-3xl border-4 ${theme.boardFrameClass} shadow-2xl select-none mx-auto w-full max-w-[480px] aspect-square flex flex-col justify-center`}
     >
@@ -201,7 +202,7 @@ export function Match3Board({
                     style={{
                       transform: isSquash ? 'scale(1.22)' : transformStr || undefined,
                       transition: transitionStr || (isSquash ? 'transform 80ms ease-in-out' : undefined),
-                      filter: isSquash && !isLowTier ? 'brightness(1.4) drop-shadow(0 0 10px #FFFFFF)' : undefined,
+                      filter: isSquash && !isLowTier ? 'brightness(1.25)' : undefined,
                       willChange: isSquash || activeSwap ? 'transform' : undefined,
                     }}
                     className="w-full h-full flex items-center justify-center p-0.5"

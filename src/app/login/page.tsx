@@ -58,6 +58,23 @@ function LoginForm() {
     return null;
   });
   const [resendCooldown, setResendCooldown] = useState<number>(0);
+  const [guestLoading, setGuestLoading] = useState(false);
+
+  const handleGuestAccess = async () => {
+    try {
+      setGuestLoading(true);
+      const res = await fetch('/api/auth/guest', { method: 'POST' });
+      if (res.ok) {
+        window.location.href = redirectTo || '/';
+      } else {
+        setErrorMessage('Failed to start guest session. Please try again.');
+      }
+    } catch {
+      setErrorMessage('Failed to start guest session. Please try again.');
+    } finally {
+      setGuestLoading(false);
+    }
+  };
 
   const turnstileContainerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
@@ -360,9 +377,18 @@ function LoginForm() {
             </div>
 
             {errorMessage && (
-              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex items-start gap-2.5 animate-fadeIn">
-                <span className="text-base leading-none">⚠️</span>
-                <span>{errorMessage}</span>
+              <div className="mb-4 p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs sm:text-sm font-medium flex flex-col gap-1.5 animate-fadeIn">
+                <div className="flex items-start gap-2.5">
+                  <span className="text-base leading-none">⚠️</span>
+                  <span>{errorMessage}</span>
+                </div>
+                {(errorMessage.toLowerCase().includes('rate limit') ||
+                  errorMessage.toLowerCase().includes('limit exceeded') ||
+                  errorMessage.toLowerCase().includes('too many')) && (
+                  <div className="mt-1 pt-1.5 border-t border-red-500/30 text-[11px] text-yellow-300 flex items-center justify-between gap-2">
+                    <span>💡 Email service is busy. Tap <strong>Play as Guest</strong> below to play now!</span>
+                  </div>
+                )}
               </div>
             )}
 
@@ -417,6 +443,38 @@ function LoginForm() {
                     <span>{authMode === 'signin' ? 'Sign In with Email →' : 'Create Free Account →'}</span>
                   )}
                 </button>
+
+                {/* Instant Guest Play Divider & Button */}
+                <div className="relative my-4 text-center">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-purple-700/60" />
+                  </div>
+                  <span className="relative px-3 bg-[#1C0D42] text-[10px] sm:text-[11px] font-heading font-bold uppercase tracking-wider text-purple-300">
+                    Or Play Instantly
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGuestAccess}
+                  disabled={guestLoading}
+                  className="w-full h-11 sm:h-12 rounded-xl bg-purple-900/90 hover:bg-purple-800 border-2 border-purple-500/60 hover:border-yellow-400 text-white hover:text-yellow-300 font-heading font-black text-xs sm:text-sm uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-[0.99]"
+                >
+                  {guestLoading ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
+                      <span>Entering Arcade...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-base">🎮</span>
+                      <span>Play as Guest (Instant Access) →</span>
+                    </>
+                  )}
+                </button>
+                <p className="text-[10px] text-purple-300/70 text-center font-medium">
+                  No email or password needed • Unlimited free plays unlocked
+                </p>
 
                 {/* Switch between Sign In and Sign Up */}
                 <div className="pt-1 text-center">
@@ -509,6 +567,17 @@ function LoginForm() {
                     className="text-yellow-400 hover:text-yellow-300 font-semibold disabled:text-purple-400/50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                   >
                     {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend email'}
+                  </button>
+                </div>
+
+                <div className="pt-2 text-center border-t border-purple-700/30">
+                  <button
+                    type="button"
+                    onClick={handleGuestAccess}
+                    disabled={guestLoading}
+                    className="text-xs text-yellow-400 hover:text-yellow-300 font-bold underline cursor-pointer"
+                  >
+                    Email delayed? Play as Guest instantly instead →
                   </button>
                 </div>
               </div>

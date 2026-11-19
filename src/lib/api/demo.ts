@@ -38,7 +38,9 @@ const STORAGE_KEY_BESTS = 'ssw_demo_personal_bests';
 const STORAGE_KEY_WORD_HUNT_LEVEL = 'ssw_demo_word_hunt_level';
 const STORAGE_KEY_PUZZLE_FIT_RECENT = 'ssw_demo_puzzle_fit_recent_fingerprints';
 const STORAGE_KEY_QUIZ_RECENT = 'ssw_demo_quick_quiz_recent_ids';
-const TOTAL_FREE_PLAYS = 3;
+// Play Limit Toggle: Set to true / 999 for unlimited testing; set to false / 3 for production pass
+export const UNLIMITED_FREE_PLAYS = true;
+export const TOTAL_FREE_PLAYS = UNLIMITED_FREE_PLAYS ? 999 : 3;
 
 function getStoredJson<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -75,7 +77,7 @@ export async function getDemoGameStatus(gameId: string): Promise<DemoGameStatus>
   const allBests = getStoredJson<Record<string, number>>(STORAGE_KEY_BESTS, {});
 
   const trialsUsed = allPlays[gameId] ?? 0;
-  const trialsRemaining = Math.max(0, TOTAL_FREE_PLAYS - trialsUsed);
+  const trialsRemaining = UNLIMITED_FREE_PLAYS ? 999 : Math.max(0, TOTAL_FREE_PLAYS - trialsUsed);
   const personalBest = allBests[gameId] ?? null;
 
   return {
@@ -83,7 +85,7 @@ export async function getDemoGameStatus(gameId: string): Promise<DemoGameStatus>
     trialsUsed,
     trialsRemaining,
     personalBest,
-    canPlay: trialsRemaining > 0,
+    canPlay: UNLIMITED_FREE_PLAYS ? true : trialsRemaining > 0,
   };
 }
 
@@ -104,7 +106,7 @@ export async function startDemoSession(
   allPlays[gameId] = newTrialsUsed;
   setStoredJson(STORAGE_KEY_PLAYS, allPlays);
 
-  const trialsRemaining = Math.max(0, TOTAL_FREE_PLAYS - newTrialsUsed);
+  const trialsRemaining = UNLIMITED_FREE_PLAYS ? 999 : Math.max(0, TOTAL_FREE_PLAYS - newTrialsUsed);
   const sessionId = `demo_session_${Date.now()}`;
   const levelSuffix =
     gameId === 'word-hunt' ? `_${getWordHuntDifficulty()}` : '';

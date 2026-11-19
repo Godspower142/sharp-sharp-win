@@ -13,6 +13,7 @@ export async function POST(request: NextRequest) {
   }
 
   const res = NextResponse.json({ success: true, message: 'Signed out successfully' });
+  res.cookies.delete('blizzplay_guest');
   const supabase = createRouteHandlerClient(request, res);
 
   try {
